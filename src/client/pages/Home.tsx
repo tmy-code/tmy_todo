@@ -51,10 +51,10 @@ export function Home() {
   }
 
   return (
-    <Layout title="Liste">
+    <Layout title="Courses">
       <h2 className="section-title">Je suis à…</h2>
       {stores.length === 0 ? (
-        <p className="muted">Aucun magasin pour le moment. Ajoute-en un dans l’onglet Magasins.</p>
+        <p className="muted">Aucun magasin pour le moment. Ajoute-en un dans Réglages &gt; Magasins.</p>
       ) : (
         <ShopGrid shops={stores} left={left} />
       )}

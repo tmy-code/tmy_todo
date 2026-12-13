@@ -4,6 +4,15 @@ The app is in French; code uses the English names on the right. Use the French w
 
 | On screen (French) | In code | Meaning |
 |---|---|---|
+| Courses | `Home`, `/` | The shopping list and shops to visit. The app opens here. |
+| Tâche | `task` (`Task`) | Something for either member of the household to do. |
+| Quand, Planifier | `slot` | A date, optionally with a local time and duration. No time means all day. |
+| Lieu | `place` | Free text for where to do the task. |
+| Échéance, À faire avant le | `dueDate` | A task deadline independent of its planned date. |
+| Je m’en occupe | `claimedBy` | The member who took this task. A member can take it or release it. |
+| Fait | `done` | A completed task, kept in the collapsed section until cleared. |
+| Effacer les tâches faites | `clearDoneTasks` | Removes completed tasks from the list, with Undo. |
+| Agenda du foyer | `household.calendar` | Optional shared calendar reserved for future synchronisation. |
 | Liste | `list`, `onList` | The shopping list: the articles to buy now. An article is "on the list" when `onList` is true. |
 | Article | `item` (`Item`) | Something that can be bought. The memory of all articles is kept, so it can be added again in two taps. |
 | Articles (the memory) | `items` | Every article ever created, on the list or not. |

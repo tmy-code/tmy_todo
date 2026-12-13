@@ -15,6 +15,10 @@ import { ShopSettings } from './pages/ShopSettings.tsx';
 import { ShopView } from './pages/ShopView.tsx';
 import { Shops } from './pages/Shops.tsx';
 import { SignIn } from './pages/SignIn.tsx';
+import { Tasks } from './pages/Tasks.tsx';
+import { TaskDetail } from './pages/TaskDetail.tsx';
+import { TaskForm } from './pages/TaskForm.tsx';
+import { startTaskCleanup } from './task-data.ts';
 import { updaterConfig } from './updater/config.ts';
 import { shouldOpenUpdateScreen } from './updater/release.ts';
 import { markPrompted, skippedVersion, useUpdater } from './updater/store.ts';
@@ -76,7 +80,11 @@ function Shell({ user, householdId }: { user: User; householdId: string }) {
   const data = useData();
   useEffect(() => {
     startData(householdId, user.uid);
-    return () => stopData();
+    const stopCleanup = startTaskCleanup();
+    return () => {
+      stopCleanup();
+      stopData();
+    };
   }, [householdId, user.uid]);
 
   if (data.status === 'error') {
@@ -96,7 +104,7 @@ function Shell({ user, householdId }: { user: User; householdId: string }) {
     );
   }
   if (data.status === 'loading') return <Loading />;
-  return <Routes user={user} householdId={householdId} />;
+  return <Routes key={`${user.uid}/${householdId}`} user={user} householdId={householdId} />;
 }
 
 /** True while the user is typing: a field has the focus, or a text field on screen (the quick-add one) has text. */
@@ -148,9 +156,15 @@ function useAutoUpdatePrompt(route: string[]) {
 
 function Routes({ user, householdId }: { user: User; householdId: string }) {
   const route = useRoute();
+  // Keep the quick-add draft while visiting another screen, scoped to this account and household.
+  const [taskDraft, setTaskDraft] = useState('');
   useAutoUpdatePrompt(route);
   const [a, b, c] = route;
   if (a === undefined) return <Home />;
+  if (a === 'taches' && !b) return <Tasks draft={taskDraft} onDraftChange={setTaskDraft} />;
+  if (a === 'tache' && b === 'nouvelle' && !c) return <TaskForm taskId={null} />;
+  if (a === 'tache' && b && !c) return <TaskDetail taskId={b} />;
+  if (a === 'tache' && b && c === 'modifier' && route.length === 3) return <TaskForm key={b} taskId={b} />;
   if (a === 'magasin' && b && !c) return <ShopView shopId={b} />;
   if (a === 'article' && b === 'nouveau' && !c) return <ItemForm itemId={null} />;
   if (a === 'article' && b && !c) return <ItemDetail itemId={b} />;

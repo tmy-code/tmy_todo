@@ -111,6 +111,27 @@ describe('a member', () => {
   });
 });
 
+describe('household calendar', () => {
+  const calendar = { id: 'fake-id', name: 'Foyer', setBy: 'alice', setAt: 1 };
+
+  it('lets members choose, change and clear it and still accepts v1 updates', async () => {
+    const ref = doc(alice(), 'households/h1');
+    await assertSucceeds(updateDoc(ref, { calendar }));
+    await assertSucceeds(updateDoc(ref, { calendar: { ...calendar, id: 'other' } }));
+    await assertSucceeds(updateDoc(ref, { name: 'Maison', invitedEmails: [], memberNames: { alice: 'A' } }));
+    await assertSucceeds(updateDoc(ref, { calendar: null }));
+  });
+
+  it('rejects malformed calendars, non-members and changes during an invitation join', async () => {
+    const ref = doc(alice(), 'households/h1');
+    for (const bad of [{ extra: true }, { id: 'x'.repeat(301) }, { id: '' }, { name: 'x'.repeat(201) }, { setAt: null }]) {
+      await assertFails(updateDoc(ref, { calendar: { ...calendar, ...bad } }));
+    }
+    await assertFails(updateDoc(doc(mallory(), 'households/h1'), { calendar }));
+    await assertFails(updateDoc(doc(bob(), 'households/h1'), { memberUids: ['alice', 'bob'], invitedEmails: [], calendar }));
+  });
+});
+
 describe('creating a household', () => {
   it('works with oneself as the only member, with its first aisles and shops in the same batch', async () => {
     const db = mallory();

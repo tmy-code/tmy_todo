@@ -17,6 +17,7 @@ The exporter is generic: it walks `listCollections()` recursively, so the collec
 
 ## Consequences
 
+- The generic exporter includes v2 `tasks`, including tombstones, without a code change.
 - About 700 reads a night, far under the 50 000 a day quota.
 - The export is **unencrypted** on the family NAS (the key is read-only, but NAS administrators can read the files). The NAS backups of the `docker` share cover it; it is **not** in the encrypted PC archive made by `infra/backup`.
 - The GitHub package `tmy_todo_backup` must be public, so the NAS can pull it.

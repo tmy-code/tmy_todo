@@ -6,7 +6,7 @@ import { ItemThumb } from '../components.tsx';
 import { showToast } from '../feedback.ts';
 
 /** How far the on-screen keyboard covers the page, when the WebView does not shrink for it. */
-function useKeyboardOffset(): number {
+export function useKeyboardOffset(): number {
   const [offset, setOffset] = useState(0);
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -28,14 +28,8 @@ function useKeyboardOffset(): number {
   return offset;
 }
 
-/** The field at the bottom of the list: type, tap a suggestion, done. The best match sits nearest the thumb. */
-export function QuickAdd({ items }: { items: Item[] }) {
-  const [text, setText] = useState('');
+export function useQuickAddInput() {
   const input = useRef<HTMLInputElement>(null);
-  const offset = useKeyboardOffset();
-  const suggestions = suggest(items, text);
-  const exact = exactMatch(items, text);
-  const typed = text.trim();
 
   // The menu bar steps aside while typing (see styles.css), so it never sits between the field and the keyboard.
   useEffect(() => () => document.body.classList.remove('quick-add-focused'), []);
@@ -52,6 +46,17 @@ export function QuickAdd({ items }: { items: Item[] }) {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+  return input;
+}
+
+/** The field at the bottom of the list: type, tap a suggestion, done. The best match sits nearest the thumb. */
+export function QuickAdd({ items }: { items: Item[] }) {
+  const [text, setText] = useState('');
+  const input = useQuickAddInput();
+  const offset = useKeyboardOffset();
+  const suggestions = suggest(items, text);
+  const exact = exactMatch(items, text);
+  const typed = text.trim();
 
   function addExisting(item: Item) {
     if (item.onList) {

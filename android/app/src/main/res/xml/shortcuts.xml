@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_task"
+        android:shortcutShortLabel="@string/shortcut_new_task">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.tmycode.tmy_todo"
+            android:targetClass="com.tmycode.tmy_todo.MainActivity"
+            android:data="tmytodo://tache/nouvelle" />
+    </shortcut>
+</shortcuts>

@@ -55,6 +55,11 @@ export function Layout({
         </div>
         <TabBar entry={entry} />
         <div className="topbar-side topbar-end">
+          {!entry ? (
+            <GuardedLink className="button button-small topbar-add" to="/tache/nouvelle" aria-label="Nouvelle tâche">
+              <Icon name="plus" /><span>Tâche</span>
+            </GuardedLink>
+          ) : null}
           <SyncBadge />
         </div>
       </header>
@@ -87,17 +92,17 @@ export function FeedbackHosts() {
 }
 
 const SECTIONS: readonly { key: string; label: string; path: string; icon: IconName }[] = [
-  { key: 'list', label: 'Liste', path: '/', icon: 'list' },
+  { key: 'list', label: 'Courses', path: '/', icon: 'list' },
+  { key: 'tasks', label: 'Tâches', path: '/taches', icon: 'task' },
   { key: 'items', label: 'Articles', path: '/articles', icon: 'cart' },
-  { key: 'shops', label: 'Magasins', path: '/magasins', icon: 'store' },
   { key: 'settings', label: 'Réglages', path: '/reglages', icon: 'settings' },
 ];
 
 /** Which menu entry the screen at this route belongs to. */
 function sectionOf([first]: string[]): string {
   if (first === 'articles' || first === 'article') return 'items';
-  if (first === 'magasins') return 'shops';
-  if (first === 'reglages') return 'settings';
+  if (first === 'tache' || first === 'taches') return 'tasks';
+  if (first === 'reglages' || first === 'magasins') return 'settings';
   return 'list';
 }
 
@@ -311,7 +316,12 @@ export function ChoiceChips<T extends string>({
   );
 }
 
-export function NotFound() {
+export function NotFound({ task = false }: { task?: boolean }) {
+  if (task) return (
+    <Layout title="Tâche introuvable" back="/taches">
+      <p className="empty">Cette tâche n’existe pas ou a été supprimée.</p>
+    </Layout>
+  );
   return (
     <Layout title="Page introuvable" back="/">
       <p className="empty">Cette page n’existe pas, ou l’article a été supprimé.</p>

@@ -35,6 +35,14 @@ service cloud.firestore {
         && request.resource.data.householdId is string;
     }
 
+    function validCalendar(d) {
+      return !('calendar' in d) || d.calendar == null
+        || (d.calendar is map && d.calendar.keys().hasOnly(['id', 'name', 'setBy', 'setAt'])
+          && d.calendar.id is string && d.calendar.id.size() >= 1 && d.calendar.id.size() <= 300
+          && d.calendar.name is string && d.calendar.name.size() <= 200
+          && d.calendar.setBy is string && d.calendar.setAt is int);
+    }
+
     match /households/{hid} {
       allow read: if isMember(hid) || invited(resource.data);
 
@@ -46,11 +54,12 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['name', 'memberUids', 'memberNames', 'invitedEmails', 'createdAt', 'createdBy', 'schemaVersion']);
 
       allow update: if
-        // A member renames the household, edits the invites or the display names.
+        // A member renames the household, edits the invites, display names or calendar.
         (isMember(hid)
           && request.resource.data.memberUids == resource.data.memberUids
           && request.resource.data.invitedEmails.size() <= 5
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'invitedEmails', 'memberNames']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'invitedEmails', 'memberNames', 'calendar'])
+          && validCalendar(request.resource.data))
         // An invited user joins: appends itself to the members and removes its own invite, nothing else.
         || (invited(resource.data)
           && request.resource.data.memberUids == resource.data.memberUids.concat([request.auth.uid])
@@ -61,11 +70,61 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // v2 and later add their own collections to this list.
-    match /households/{hid}/{coll}/{id} {
-      allow read: if isMember(hid) && coll in ['items', 'photos', 'shops', 'aisles'];
+    function isDate(s) {
+      return s is string && !s.matches('^0000-.*')
+        && (s.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|1[0-9]|2[0-8])$')
+          || s.matches('^[0-9]{4}-(0[13-9]|1[0-2])-(29|30)$')
+          || s.matches('^[0-9]{4}-(0[13578]|1[02])-31$')
+          // Leap years are divisible by 4, except centuries not divisible by 400.
+          || s.matches('^([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)-02-29$'));
+    }
 
-      allow write: if isMemberAfter(hid) && coll in ['items', 'photos', 'shops', 'aisles']
+    function validSlot(slot) {
+      return slot == null || (slot is map && slot.keys().hasOnly(['date', 'time', 'durationMin'])
+        && isDate(slot.date)
+        && (slot.time == null || (slot.time is string && slot.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && slot.durationMin is int && slot.durationMin >= 5 && slot.durationMin <= 1440);
+    }
+
+    function validEvent(event) {
+      return event == null || (event is map && event.keys().hasOnly(['calendarId', 'eventId'])
+        && event.calendarId is string && event.calendarId.size() <= 300
+        && event.eventId is string && event.eventId.size() <= 1024);
+    }
+
+    // Take it yourself, leave the other person's action untouched, or release it.
+    function validAction(d, by, at) {
+      return (d[by] == null && d[at] == null)
+        || (d[at] is int && (d[by] == request.auth.uid
+          || (resource != null && d[by] == resource.data[by] && d[at] == resource.data[at])));
+    }
+
+    function validTask(d) {
+      return d.keys().hasOnly(['title', 'note', 'place', 'slot', 'dueDate', 'claimedBy', 'claimedAt', 'done', 'doneAt', 'doneBy',
+          'deletedAt', 'purgeAfter', 'calendarRev', 'calendarSyncedRev', 'calendarEvent', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.note is string && d.note.size() <= 2000
+        && d.place is string && d.place.size() <= 200
+        && validSlot(d.slot) && (d.dueDate == null || isDate(d.dueDate))
+        && validAction(d, 'claimedBy', 'claimedAt')
+        && d.done is bool && d.done == (d.doneBy != null) && validAction(d, 'doneBy', 'doneAt')
+        && (d.deletedAt == null || d.deletedAt is int)
+        // A late edit from the other phone must not transfer the Undo timer to its clock.
+        && (resource == null || resource.data.get('purgeAfter', null) == null || resource.data.updatedBy == request.auth.uid)
+        && (d.get('purgeAfter', null) == null
+          || (d.deletedAt != null && d.purgeAfter is int && d.updatedBy == request.auth.uid))
+        && d.calendarRev is int && d.calendarSyncedRev is int && validEvent(d.calendarEvent)
+        && d.updatedAt is int && d.updatedBy is string && d.createdAt is int
+        && (resource == null ? d.createdBy == request.auth.uid
+          : d.createdBy == resource.data.createdBy && d.createdAt == resource.data.createdAt);
+    }
+
+    // Every new household collection must be explicitly allowed here.
+    match /households/{hid}/{coll}/{id} {
+      allow read: if isMember(hid) && coll in ['items', 'photos', 'shops', 'aisles', 'tasks'];
+
+      allow write: if isMemberAfter(hid) && coll in ['items', 'photos', 'shops', 'aisles', 'tasks']
+        && (coll != 'tasks' || request.method == 'delete' || validTask(request.resource.data))
         && (coll != 'items' || request.method == 'delete'
           || (request.resource.data.name is string
             && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80

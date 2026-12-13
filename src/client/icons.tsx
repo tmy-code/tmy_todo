@@ -1,5 +1,23 @@
 /** Line icons drawn the same on every phone, unlike emoji. Decorative: the text next to them carries the meaning. */
 const PATHS = {
+  task: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <path d="M7 12l3.5 3.5L17 9" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="3" />
+      <path d="M7 3v4M17 3v4M3 10h18" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0z" />
+      <circle cx="12" cy="10" r="3" />
+    </>
+  ),
   cart: (
     <>
       <path d="M3 4h2l2.4 11h11.1L21 7.5H6.2" />

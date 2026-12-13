@@ -2,7 +2,7 @@
 
 Workspace rules (hard rules, task size, PR and NAS workflow, handoff between Claude Code and Codex): `<workspace>\AGENTS.md`. Read it first if you have not. `<workspace>` is the workspace root: the `tmy_workspace` checkout this repo is cloned in (`..` from here), at any path.
 
-A shared shopping list for a household of two, on two Android phones (and a wide screen for checking). v1 is the shopping list; later versions add tasks, projects and meals (see [docs/data-model.md](docs/data-model.md)).
+A shared shopping list and tasks for a household of two, on two Android phones (and a wide screen for checking). Later versions add projects and meals (see [docs/data-model.md](docs/data-model.md)).
 
 ## Docs: read only what the task needs
 
@@ -27,7 +27,7 @@ The phones talk only to Firebase (Spark plan: Authentication with Google, Firest
 - **Never `await` a Firestore write in the UI.** Offline, its promise only resolves once the server answers. Fire the write, let the live listener show the result, and send the `.catch` to `reportWriteError` (`src/client/data.ts` does this for every write).
 - Never use `serverTimestamp()`: timestamps are client epoch milliseconds, so they work offline.
 - Write only the changed fields (`updateDoc` with a patch), never a full `setDoc` over an existing document, so two phones editing different fields do not overwrite each other.
-- Quotas to keep in mind (Spark): 50 000 reads and 20 000 writes a day, 1 GiB stored, 10 GiB a month of egress. Only four live listeners (household, items, shops, aisles). Photos are read on demand, cache first.
+- Quotas to keep in mind (Spark): 50 000 reads and 20 000 writes a day, 1 GiB stored, 10 GiB a month of egress. Five live listeners (household, items, shops, aisles, tasks). Photos are read on demand, cache first.
 - Photos: a small thumbnail lives in the item document, the full photo in its own `photos/{itemId}` document (ADR 0003). Limits are checked in the code (`src/shared/image-budget.ts`) and in the rules.
 
 ## This repository is public: no personal data, no secrets
