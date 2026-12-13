@@ -90,7 +90,7 @@ jobs:
           apk="tmy_todo-$ANDROID_VERSION_NAME.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
           git log -1 --format=%s > notes.txt
-          gh release create "v$ANDROID_VERSION_NAME" "$apk" --target "$GITHUB_SHA" --title "TMY Todo $ANDROID_VERSION_NAME" --notes-file notes.txt
+          gh release create "v$ANDROID_VERSION_NAME" "$apk" --target "$GITHUB_SHA" --title "tmy_todo $ANDROID_VERSION_NAME" --notes-file notes.txt
 
       - name: Remove the signing key and the Firebase config
         if: always()
