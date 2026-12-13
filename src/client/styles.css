@@ -304,7 +304,7 @@ section {
 .empty {
   text-align: center;
   color: var(--text-2);
-  padding: 24px 8px;
+  padding: 16px 8px;
 }
 
 .list {
@@ -817,6 +817,16 @@ h2.section-title {
   margin: 0 0 24px;
   padding: 0;
   list-style: none;
+}
+
+/* A grid item never grows wider than its column, so a long shop name wraps inside its card instead of overflowing. */
+.shop-grid > li {
+  min-width: 0;
+}
+
+.shop-button > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .shop-button {

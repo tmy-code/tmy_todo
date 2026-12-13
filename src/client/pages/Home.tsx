@@ -53,7 +53,7 @@ export function Home() {
 
       <h2 className="section-title">Liste ({onList.length})</h2>
       {onList.length === 0 ? (
-        <p className="empty">Ta liste est vide. Tape le nom d’un article en bas de l’écran pour l’ajouter.</p>
+        <p className="empty">Ta liste est vide. Ajoute un article juste en dessous.</p>
       ) : (
         sections.map((section) => (
           <section key={section.key}>
