@@ -78,7 +78,11 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
         </button>
       </form>
 
-      <h2 className="section-title">Rayons</h2>
+      <h2 className="section-title">Courses</h2>
+      <ul className="list">
+        <li><a href="#/magasins">Magasins</a></li>
+      </ul>
+      <h3 className="group-title">Rayons</h3>
       <ul className="list">
         {aisles.map((aisle) => (
           <li key={aisle.id}>

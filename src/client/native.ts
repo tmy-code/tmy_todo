@@ -4,10 +4,22 @@ import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { cancelConfirm } from './feedback.ts';
+import { navigate } from './router.ts';
 
 // What only the Android app does (ADR 0002). In the browser every function here falls back to the web behaviour.
 
 export const isAndroidApp = Capacitor.isNativePlatform();
+
+export function onAppResume(cb: () => void): () => void {
+  if (!isAndroidApp) return () => {};
+  const handle = App.addListener('resume', cb);
+  return () => { void handle.then((listener) => listener.remove()); };
+}
+
+async function openShortcut(url?: string) {
+  if (url !== 'tmytodo://tache/nouvelle' || location.hash === '#/tache/nouvelle') return;
+  if (await leaveAllowed()) navigate('/tache/nouvelle');
+}
 
 let leaveGuard: (() => Promise<boolean>) | null = null;
 
@@ -24,6 +36,8 @@ export async function leaveAllowed(): Promise<boolean> {
 /** Android's back button goes back one screen, and leaves the app from the home screen. */
 export function initAndroidApp(): void {
   if (!isAndroidApp) return;
+  void App.addListener('appUrlOpen', ({ url }) => openShortcut(url));
+  void App.getLaunchUrl().then((launch) => openShortcut(launch?.url));
   void StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined);
   void StatusBar.setBackgroundColor({ color: '#000000' }).catch(() => undefined);
   void App.addListener('backButton', () => {

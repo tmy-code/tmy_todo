@@ -15,7 +15,7 @@ import {
 import { useSyncExternalStore } from 'react';
 import { addToListPatch, checkPatch, finishPatch, finishTargets, newItem, removeFromListPatch, restorePatch } from '../shared/list-actions.ts';
 import { collator, normalize } from '../shared/text.ts';
-import type { Aisle, Household, Item, ItemFields, Photo, Shop, ShopKind } from '../shared/types.ts';
+import type { Aisle, Household, Item, ItemFields, Photo, Shop, ShopKind, Task } from '../shared/types.ts';
 import { db } from './firebase.ts';
 
 export interface SyncInfo {
@@ -29,6 +29,9 @@ export interface DataState {
   items: Item[];
   shops: Shop[];
   aisles: Aisle[];
+  tasks: Task[];
+  taskPending: ReadonlySet<string>;
+  tasksError: string | null;
   sync: SyncInfo;
   writeError: string | null;
   /** What went wrong while reading, when `status` is 'error'. */
@@ -48,6 +51,9 @@ const EMPTY: DataState = {
   items: [],
   shops: [],
   aisles: [],
+  tasks: [],
+  taskPending: new Set(),
+  tasksError: null,
   sync: { tone: 'syncing', pending: 0 },
   writeError: null,
   error: null,
@@ -58,8 +64,10 @@ const listeners = new Set<() => void>();
 let hid: string | null = null;
 let uid = '';
 let unsubs: Unsubscribe[] = [];
-let ready = { household: false, items: false, shops: false, aisles: false };
-let pendingDocs = { household: 0, items: 0, shops: 0, aisles: 0 };
+const INITIAL_READY = { household: false, items: false, shops: false, aisles: false, tasks: false };
+const INITIAL_PENDING = { household: 0, items: 0, shops: 0, aisles: 0, tasks: 0 };
+let ready = { ...INITIAL_READY };
+let pendingDocs = { ...INITIAL_PENDING };
 let fromCache = false;
 let cacheSince = 0;
 let graceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,7 +79,7 @@ function emit(patch: Partial<DataState>): void {
 }
 
 function recomputeSync(): void {
-  const pending = pendingDocs.household + pendingDocs.items + pendingDocs.shops + pendingDocs.aisles;
+  const pending = pendingDocs.household + pendingDocs.items + pendingDocs.shops + pendingDocs.aisles + pendingDocs.tasks;
   const cacheOnly = fromCache && Date.now() - cacheSince >= CACHE_GRACE_MS;
   const tone: SyncInfo['tone'] = !online || cacheOnly ? 'offline' : pending > 0 ? 'syncing' : 'synced';
   if (tone !== state.sync.tone || pending !== state.sync.pending) emit({ sync: { tone, pending } });
@@ -90,7 +98,7 @@ function readError(code: string): string {
   return 'Les données ne se chargent pas. Vérifie la connexion internet, puis réessaie.';
 }
 
-function listen(col: 'items' | 'shops' | 'aisles', apply: (snap: QuerySnapshot<DocumentData>) => void): Unsubscribe {
+function listen(col: 'items' | 'shops' | 'aisles' | 'tasks', apply: (snap: QuerySnapshot<DocumentData>) => void): Unsubscribe {
   return onSnapshot(
     collection(db, 'households', hid!, col),
     { includeMetadataChanges: true },
@@ -105,11 +113,21 @@ function listen(col: 'items' | 'shops' | 'aisles', apply: (snap: QuerySnapshot<D
       markReady(col);
       recomputeSync();
     },
-    (error) => emit({ status: 'error', error: readError(error.code) }),
+    (error) => {
+      if (col !== 'tasks') return emit({ status: 'error', error: readError(error.code) });
+      // Older rules may still deny tasks. Shopping must remain available.
+      pendingDocs.tasks = 0;
+      const tasksError = error.code === 'permission-denied'
+        ? 'Les tâches sont indisponibles pour ce foyer. Réessaie plus tard.'
+        : readError(error.code);
+      emit({ tasksError, taskPending: new Set() });
+      markReady('tasks');
+      recomputeSync();
+    },
   );
 }
 
-/** Starts the live listeners for the household: its document, items, shops and aisles. */
+/** Starts the live listeners for the household: its document, items, shops, aisles and tasks. */
 export function startData(householdId: string, userId: string): void {
   stopData();
   hid = householdId;
@@ -142,6 +160,11 @@ export function startData(householdId: string, userId: string): void {
       aisles.sort((a, b) => a.defaultOrder - b.defaultOrder || collator.compare(a.name, b.name));
       emit({ aisles });
     }),
+    listen('tasks', (snap) => {
+      const tasks = snap.docs.map((d) => ({ ...(d.data() as Omit<Task, 'id'>), id: d.id }));
+      const taskPending = new Set(snap.docs.filter((d) => d.metadata.hasPendingWrites).map((d) => d.id));
+      emit({ tasks, taskPending, tasksError: null });
+    }),
   ];
   window.addEventListener('online', onNetwork);
   window.addEventListener('offline', onNetwork);
@@ -159,21 +182,29 @@ export function stopData(): void {
   window.removeEventListener('online', onNetwork);
   window.removeEventListener('offline', onNetwork);
   hid = null;
-  ready = { household: false, items: false, shops: false, aisles: false };
-  pendingDocs = { household: 0, items: 0, shops: 0, aisles: 0 };
+  ready = { ...INITIAL_READY };
+  pendingDocs = { ...INITIAL_PENDING };
   fromCache = false;
   state = EMPTY;
   listeners.forEach((l) => l());
 }
 
+export function writeContext(): { hid: string; uid: string } {
+  if (!hid) throw new Error('No active household');
+  return { hid, uid };
+}
+
+export function getDataState(): DataState {
+  return state;
+}
+
+export function subscribeData(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function useData(): DataState {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => state,
-  );
+  return useSyncExternalStore(subscribeData, getDataState);
 }
 
 /** Where a failed write ends up: a banner. Writes are never awaited by the screens (offline they only resolve once sent). */
@@ -188,6 +219,8 @@ export function dismissWriteError(): void {
 function fire(promise: Promise<unknown>): void {
   promise.catch(reportWriteError);
 }
+
+export { fire as fireWrite };
 
 function col(name: 'items' | 'shops' | 'aisles' | 'photos') {
   return collection(db, 'households', hid!, name);

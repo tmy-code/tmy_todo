@@ -1,0 +1,175 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { addDaysIso } from '../../shared/local-date.ts';
+import { slotEquals } from '../../shared/task-actions.ts';
+import { visibleTasks } from '../../shared/task-view.ts';
+import type { Task, TaskFields } from '../../shared/types.ts';
+import { ChoiceChips, Field, FormError, Layout, NotFound } from '../components.tsx';
+import { useData } from '../data.ts';
+import { confirmAction } from '../feedback.ts';
+import { Icon } from '../icons.tsx';
+import { setLeaveGuard } from '../native.ts';
+import { goBack, navigate } from '../router.ts';
+import { createTask, saveTask } from '../task-data.ts';
+import { useToday } from './Tasks.tsx';
+
+const EMPTY: TaskFields = { title: '', place: '', note: '', slot: null, dueDate: null };
+const DURATIONS = [
+  { value: '30', label: '30 min' },
+  { value: '60', label: '1 h' },
+  { value: '120', label: '2 h' },
+  { value: '180', label: '3 h' },
+];
+
+export function TaskForm({ taskId }: { taskId: string | null }) {
+  const { tasks, tasksError } = useData();
+  const task = taskId ? visibleTasks(tasks).find((t) => t.id === taskId) : undefined;
+  // The cache can be empty before the first live result. Only open the editor with a real snapshot.
+  const [before, setBefore] = useState(task);
+  if (!before && task) setBefore(task);
+  if (taskId && !before) {
+    if (tasksError) return <Layout title="Modifier la tâche" back="/taches" entry><FormError error={tasksError} /></Layout>;
+    return <NotFound task />;
+  }
+  return <TaskEditor before={before} missing={!!before && !task && !tasksError} tasksError={tasksError} />;
+}
+
+function TaskEditor({ before, missing, tasksError }: { before?: Task; missing: boolean; tasksError: string | null }) {
+  const taskId = before?.id;
+  const initial = before ?? EMPTY;
+  const [fields, setFields] = useState<TaskFields>(initial);
+  const [noteOpen, setNoteOpen] = useState(!!initial.note);
+  const [claim, setClaim] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const title = useRef<HTMLInputElement>(null);
+  const today = useToday();
+  const { slot } = fields;
+  const dirty = claim || fields.title !== initial.title || fields.note !== initial.note || fields.place !== initial.place
+    || fields.dueDate !== initial.dueDate || !slotEquals(slot, initial.slot);
+
+  useEffect(() => {
+    if (!dirty) return;
+    setLeaveGuard(() => confirmAction('Quitter sans enregistrer ?', { confirm: 'Quitter', cancel: 'Continuer la saisie' }));
+    return () => setLeaveGuard(null);
+  }, [dirty]);
+
+  if (missing && !dirty) return <NotFound task />;
+
+  function setDate(date: string) {
+    setFields({ ...fields, slot: date ? { date, time: slot?.time ?? null, durationMin: slot?.durationMin ?? 60 } : null });
+  }
+
+  function save(event: FormEvent) {
+    event.preventDefault();
+    if (tasksError) return;
+    if (!fields.title.trim()) {
+      setError('Donne un titre à la tâche.');
+      title.current?.focus();
+      return;
+    }
+    setLeaveGuard(null);
+    if (before && !missing) {
+      saveTask(before, fields);
+      goBack(`/tache/${before.id}`);
+    } else {
+      createTask(fields, claim);
+      navigate('/taches', { replace: true });
+    }
+  }
+
+  return (
+    <Layout title={taskId ? 'Modifier la tâche' : 'Nouvelle tâche'} back={taskId && !missing ? `/tache/${taskId}` : '/taches'} entry>
+      <form className="form task-form" onSubmit={save}>
+        <FormError error={tasksError} />
+        {missing ? (
+          <p className="banner banner-warn" role="alert">
+            Cette tâche a été supprimée pendant ta saisie. Tu peux enregistrer tes modifications dans une nouvelle tâche.
+          </p>
+        ) : null}
+        <Field label="Titre" error={error}>
+          <input
+            ref={title}
+            autoFocus={!taskId}
+            autoComplete="off"
+            autoCapitalize="sentences"
+            aria-required="true"
+            maxLength={200}
+            value={fields.title}
+            onChange={(e) => {
+              setFields({ ...fields, title: e.target.value });
+              setError(null);
+            }}
+          />
+        </Field>
+        <div className="field">
+          <h2 className="field-label">Quand</h2>
+          <ChoiceChips
+            label="Planifier"
+            options={[{ value: today, label: 'Aujourd’hui' }, { value: addDaysIso(today, 1), label: 'Demain' }]}
+            value={slot ? [slot.date] : []}
+            onChange={(next) => setDate(next[0] ?? '')}
+          />
+        </div>
+        <div className="row task-slot">
+          <Field label="Date">
+            <input type="date" max="9999-12-31" value={slot?.date ?? ''} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field label="Heure" hint={slot ? 'Vide : toute la journée' : 'Choisis d’abord une date.'}>
+            <input
+              type="time"
+              value={slot?.time ?? ''}
+              disabled={!slot}
+              onChange={(e) => slot && setFields({ ...fields, slot: { ...slot, time: e.target.value || null } })}
+            />
+          </Field>
+        </div>
+        {slot?.time ? (
+          <div className="field">
+            <span className="field-label">Durée</span>
+            <ChoiceChips
+              label="Durée"
+              options={DURATIONS}
+              value={[String(slot.durationMin)]}
+              onChange={([next]) => next && setFields({ ...fields, slot: { ...slot, durationMin: Number(next) } })}
+            />
+          </div>
+        ) : null}
+        {slot ? <button type="button" className="button" onClick={() => setDate('')}>Retirer du planning</button> : null}
+        <div className="field">
+          <h2 className="field-label">Où</h2>
+          <Field label="Lieu">
+            <input value={fields.place} maxLength={200} onChange={(e) => setFields({ ...fields, place: e.target.value })} />
+          </Field>
+        </div>
+        <div className="field">
+          <h2 className="field-label">Échéance</h2>
+          <Field label="À faire avant le">
+            <input type="date" max="9999-12-31" value={fields.dueDate ?? ''} onChange={(e) => setFields({ ...fields, dueDate: e.target.value || null })} />
+          </Field>
+          {fields.dueDate ? (
+            <button type="button" className="button" onClick={() => setFields({ ...fields, dueDate: null })}>Retirer l’échéance</button>
+          ) : null}
+        </div>
+        {noteOpen ? (
+          <Field label="Note">
+            <textarea rows={3} maxLength={2000} value={fields.note} onChange={(e) => setFields({ ...fields, note: e.target.value })} />
+          </Field>
+        ) : (
+          <button type="button" className="button" onClick={() => setNoteOpen(true)}>Ajouter une note</button>
+        )}
+        {!taskId ? (
+          <div className="choice-chips">
+            <button type="button" className="choice-chip" aria-pressed={claim} onClick={() => setClaim(!claim)}>
+              {claim ? <Icon name="check" /> : null}
+              Je m’en occupe
+            </button>
+          </div>
+        ) : null}
+        <div className="sticky-actions">
+          <button type="submit" className="button button-primary button-block" disabled={!!tasksError}>
+            {missing ? 'Enregistrer comme nouvelle tâche' : 'Enregistrer'}
+          </button>
+        </div>
+      </form>
+    </Layout>
+  );
+}

@@ -27,7 +27,7 @@ const listeners = new Set<() => void>();
 let nextId = 1;
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** Long enough to read and reach the Undo button. */
-const TOAST_MS = 6000;
+export const TOAST_MS = 6000;
 
 function update(patch: Partial<FeedbackState>) {
   state = { ...state, ...patch };

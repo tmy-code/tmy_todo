@@ -35,6 +35,7 @@ export function Shops() {
   return (
     <Layout
       title="Magasins"
+      back="/reglages"
       titleAction={
         <button type="button" className="button button-small" onClick={() => setAdding(true)}>
           <Icon name="plus" /> Ajouter un magasin

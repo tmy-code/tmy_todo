@@ -5,7 +5,8 @@ All data lives in Firestore. Everything of a household is under `households/{hid
 | Path | Fields |
 |---|---|
 | `users/{uid}` | `householdId` |
-| `households/{hid}` | `name`, `memberUids[]`, `memberNames{uid: prénom}`, `invitedEmails[]` (lower case), `createdAt`, `createdBy`, `schemaVersion: 1` |
+| `households/{hid}` | `name`, `memberUids[]`, `memberNames{uid: prénom}`, `invitedEmails[]` (lower case), `createdAt`, `createdBy`, `schemaVersion: 1`, optional `calendar` (null or `{id, name, setBy, setAt}`) |
+| `households/{hid}/tasks/{id}` | `Task`: `title`, `note`, `place`, `slot`, `dueDate`, `claimedBy`, `claimedAt`, `done`, `doneAt`, `doneBy`, `deletedAt`, optional `purgeAfter`, `calendarRev`, `calendarSyncedRev`, `calendarEvent`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` |
 | `households/{hid}/aisles/{id}` | `Aisle`: `name`, `defaultOrder`, `createdAt`, `updatedAt` |
 | `households/{hid}/shops/{id}` | `Shop`: `name`, `kind`, `aisleOrder` (aisle ids), `sortOrder`, `archived`, `createdAt`, `updatedAt` |
 | `households/{hid}/items/{id}` | `Item`: the memory **and** the list state (`onList`, `checked`…), `thumb` at most 16 000 characters |
@@ -19,10 +20,21 @@ Rules of thumb:
 - `urgent` (boolean) and `dueDate` (local date `YYYY-MM-DD` or null) belong to the item's current time on the list: "Terminer les courses" and removing it from the list clear them, Annuler restores them. Documents written before they existed have neither field; the client reads them as `false` and `null`.
 - Joining a household: the household document lists `invitedEmails`; the invited person, signed in with that verified email, appends their uid to `memberUids` and removes their own email in one transaction. Nothing else is allowed (see the rules tests).
 
+## Shared tasks
+
+The five live listeners cover the household, items, shops, aisles and tasks. A task read error leaves shopping available. Older clients ignore tasks and the optional calendar. The schema version stays 1.
+
+- A planned `slot` is null or `{date, time, durationMin}`. Dates are local `YYYY-MM-DD`. A null time means the whole day. Timed tasks use local `HH:MM` and default to 60 minutes. A separate `dueDate` can exist without a slot. Either member can take over a task, leave a claim untouched or release it. Nobody can assign it to someone else.
+- Calendar sync is reserved for a later release. New planned tasks start at revision 1, others at 0. Changes to title, note, place, slot, completion and individual deletion or restoration use `increment(1)` on `calendarRev`. Claims and deadlines leave it unchanged. `calendarSyncedRev` starts at 0 and `calendarEvent` at null, later holding `{calendarId, eventId}`.
+- Deleting a task sets `deletedAt` and hides it. If an event may exist (an event reference, or a slot and a calendar), this tombstone waits for event removal. Other deletions set `purgeAfter` six seconds ahead. Undo clears both markers on the original task, preserving the creator, claim and completion. The deleting member’s app removes expired marked tasks, including after a restart.
+- Clearing completed tasks also sets `purgeAfter`, leaving events and revisions untouched. It includes visible completed tasks with matching revisions, or any visible completed task with neither a household calendar nor an event reference. This lets clearing work before sync exists. Future calendar sync must skip all tasks with a non-null `purgeAfter`.
+
 ## Expected quota use
 
 With two phones and about 300 items (Spark: 50 000 reads and 20 000 writes a day, 10 GiB a month of egress, 1 GiB stored): reads 2 to 5 thousand a day, writes under 300 a day, storage about 35 MB, egress about 100 MB a month.
 
+Tasks should add fewer than 100 writes per day for the household.
+
 ## Future versions (not built)
 
-v2 adds `tasks/` (slot, who took it, Google Calendar event id); v3 adds `projects/`; v4 adds `meals/`, which fill items through `addToListPatch`. A new collection must be added to the allowed list in `firestore.rules`. The household model and the generic NAS exporter (which exports every collection it finds) need no redesign for these.
+v3 adds `projects/` and an optional `projectId` to tasks. v4 adds `meals/`, which fill items through `addToListPatch`. A new collection must be added to the allowed list in `firestore.rules`. The household model and the generic NAS exporter (which exports every collection it finds) need no redesign for these.

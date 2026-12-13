@@ -10,7 +10,55 @@ export interface Household {
   createdAt: number;
   createdBy: string;
   schemaVersion: 1;
+  calendar?: HouseholdCalendar | null;
 }
+
+export interface HouseholdCalendar {
+  id: string;
+  name: string;
+  setBy: string;
+  setAt: number;
+}
+
+export interface TaskSlot {
+  date: string;
+  /** Local HH:MM, null for the whole day. */
+  time: string | null;
+  durationMin: number;
+}
+
+export interface CalendarEventRef {
+  calendarId: string;
+  eventId: string;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  note: string;
+  place: string;
+  slot: TaskSlot | null;
+  /** Local YYYY-MM-DD, independent of the planned slot. */
+  dueDate: string | null;
+  claimedBy: string | null;
+  claimedAt: number | null;
+  done: boolean;
+  doneAt: number | null;
+  doneBy: string | null;
+  /** Hidden, awaiting either physical deletion or removal of its calendar event. */
+  deletedAt: number | null;
+  /** Delete after the Undo window without touching any event. */
+  purgeAfter?: number | null;
+  calendarRev: number;
+  calendarSyncedRev: number;
+  calendarEvent: CalendarEventRef | null;
+  createdAt: number;
+  createdBy: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export type TaskFields = Pick<Task, 'title' | 'note' | 'place' | 'slot' | 'dueDate'>;
 
 export interface UserDoc {
   householdId: string;

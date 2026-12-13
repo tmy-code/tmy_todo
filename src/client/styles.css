@@ -164,6 +164,7 @@ section {
 
 .tabbar a {
   display: flex;
+  min-height: 48px;
   flex-direction: column;
   align-items: center;
   gap: 2px;
@@ -329,10 +330,12 @@ section {
 /* Rows that open another screen say so with a chevron. */
 .list li > a {
   position: relative;
+  min-height: 48px;
   padding-right: 36px;
 }
 
-.list li > a::after {
+.list li > a::after,
+.task-link::after {
   content: '';
   position: absolute;
   right: 16px;
@@ -452,6 +455,28 @@ section {
   border-color: var(--border);
 }
 
+.topbar .topbar-add {
+  min-height: 48px;
+  flex: none;
+}
+
+@media (max-width: 600px) {
+  .topbar-end {
+    min-width: 0;
+  }
+
+  .topbar .topbar-add {
+    padding-inline: 8px;
+  }
+
+  .sync {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-inline: 6px;
+    line-height: 1.2;
+  }
+}
+
 .button-block {
   width: 100%;
 }
@@ -541,6 +566,11 @@ section {
 
 .toast span {
   flex: 1;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .toast button {
@@ -764,6 +794,7 @@ textarea {
 
   .tabbar a {
     flex-direction: row;
+    align-items: center;
     gap: 6px;
     padding: 6px 12px;
     border-radius: 999px;
@@ -1115,6 +1146,7 @@ h2.section-title {
   cursor: pointer;
 }
 
+.icon-button .tick,
 .shop-row .tick {
   flex: none;
   display: inline-flex;
@@ -1131,6 +1163,8 @@ h2.section-title {
   background: var(--surface);
 }
 
+.task-done .item-name,
+.task-done .item-sub,
 .shop-row-checked .item-name,
 .shop-row-checked .item-sub,
 .shop-row-checked .item-note {
@@ -1138,10 +1172,56 @@ h2.section-title {
   text-decoration: line-through;
 }
 
+.task-done .tick,
 .shop-row-checked .tick {
   border-color: var(--success-text);
   background: var(--success-bg);
   color: var(--success-text);
+}
+
+.done-tasks {
+  margin-bottom: 16px;
+}
+
+.item-line .task-link {
+  position: relative;
+  min-height: 48px;
+  padding-right: 24px;
+}
+
+.task-link::after {
+  right: 4px;
+}
+
+.task-link .item-name,
+.task-link .item-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.done-tasks summary {
+  min-height: 48px;
+  padding: 12px 0;
+  margin-bottom: 8px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-by {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.task-slot input {
+  min-width: 0;
+  padding-inline: 6px;
+}
+
+.task-form .choice-chip {
+  padding-inline: 12px;
 }
 
 /* A row that can be dragged to reorder (aisles in a shop). */
@@ -1314,6 +1394,7 @@ body:has(.quick-add) .toast-host {
 
 /* While typing in the quick-add field the menu bar steps aside, so the field is the lowest thing above the keyboard. */
 @media (max-width: 999px) {
+  body.quick-add-focused .topbar-add,
   body.quick-add-focused .tabbar {
     display: none;
   }
