@@ -39,6 +39,8 @@ h2 .icon,
 
 body {
   margin: 0;
+  /* Fill the whole screen, or the darker html background shows below short pages. */
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
 }
@@ -845,6 +847,7 @@ h2.section-title {
 }
 
 .list li > .item-line {
+  display: flex;
   padding: 8px 12px;
 }
 
@@ -1270,9 +1273,10 @@ h2.section-title {
   margin-bottom: 8px;
 }
 
-/* On Home the message sits above the quick-add bar, not on it. */
+/* On Home the message sits at the top, below the top bar: the quick-add field and the keyboard own the bottom. */
 body:has(.quick-add) .toast-host {
-  bottom: calc(var(--tabbar-h) + var(--quick-add-h) + 8px + env(safe-area-inset-bottom));
+  top: calc(76px + env(safe-area-inset-top));
+  bottom: auto;
 }
 
 /* While typing in the quick-add field the menu bar steps aside, so the field is the lowest thing above the keyboard. */
@@ -1285,9 +1289,6 @@ body:has(.quick-add) .toast-host {
     bottom: 0;
   }
 
-  body.quick-add-focused .toast-host {
-    bottom: calc(var(--quick-add-h) + 8px + env(safe-area-inset-bottom));
-  }
 }
 
 @media (min-width: 1000px) {

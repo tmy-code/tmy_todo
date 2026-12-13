@@ -69,6 +69,16 @@ export function Layout({
         )}
         {children}
       </main>
+      <FeedbackHosts />
+    </>
+  );
+}
+
+/** Toasts and confirm dialogs. Every screen renders this once, also those without Layout (sign-in, household setup),
+ *  or confirmAction() waits for an answer to a dialog nobody can see. */
+export function FeedbackHosts() {
+  return (
+    <>
       <ToastHost />
       <ConfirmHost />
     </>
@@ -109,7 +119,7 @@ function SyncBadge() {
   const { sync } = useData();
   const waiting = sync.pending;
   let label: string;
-  if (sync.tone === 'offline') label = waiting > 0 ? `Hors ligne · ${formatCount(waiting, 'modification', 'modifications')} en attente` : 'Hors ligne';
+  if (sync.tone === 'offline') label = waiting > 0 ? `Hors ligne · ${waiting} en attente` : 'Hors ligne';
   else if (sync.tone === 'syncing') label = 'Synchronisation…';
   else label = 'Synchronisé';
   // When all is well only a small tick shows, so the page title keeps the room; problems are spelled out.
@@ -189,7 +199,7 @@ function ConfirmHost() {
             <button type="button" className="button" autoFocus onClick={() => confirm.resolve(false)}>
               {confirm.cancelLabel}
             </button>
-            <button type="button" className="button button-danger-solid" onClick={() => confirm.resolve(true)}>
+            <button type="button" className={confirm.danger ? 'button button-danger-solid' : 'button button-primary'} onClick={() => confirm.resolve(true)}>
               {confirm.confirmLabel}
             </button>
           </div>

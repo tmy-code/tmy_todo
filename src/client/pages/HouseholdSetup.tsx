@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FormError } from '../components.tsx';
+import { FeedbackHosts, FormError } from '../components.tsx';
 import { confirmAction } from '../feedback.ts';
 import { createHousehold, joinHousehold, type HouseholdLookup } from '../household.ts';
 import { signOut } from '../auth.ts';
@@ -34,8 +34,20 @@ export function HouseholdSetup({
   }
 
   async function create() {
-    const ok = await confirmAction('Créer un nouveau foyer ? Ton partenaire ne le verra pas s’il en a déjà un.', { confirm: 'Créer le foyer', cancel: 'Annuler' });
-    if (ok) onReady(createHousehold(user.uid, user.displayName));
+    const ok = await confirmAction('Créer un nouveau foyer ? Ton partenaire ne le verra pas s’il en a déjà un.', {
+      confirm: 'Créer le foyer',
+      cancel: 'Annuler',
+      danger: false,
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onReady(await createHousehold(user.uid, user.displayName));
+    } catch {
+      setError('Impossible de créer le foyer. Vérifie la connexion internet, puis réessaie.');
+      setBusy(false);
+    }
   }
 
   if (offline) {
@@ -60,6 +72,7 @@ export function HouseholdSetup({
   }
 
   return (
+    <>
     <main className="sign-in">
       <h1 className="wordmark">_todo</h1>
       <FormError error={error} />
@@ -78,8 +91,8 @@ export function HouseholdSetup({
           <button type="button" className="button button-primary button-block" onClick={onRetry}>
             Réessayer
           </button>
-          <button type="button" className="button button-block" onClick={() => void create()}>
-            Créer notre foyer
+          <button type="button" className="button button-block" disabled={busy} onClick={() => void create()}>
+            {busy ? 'Création du foyer…' : 'Créer notre foyer'}
           </button>
         </>
       )}
@@ -87,5 +100,7 @@ export function HouseholdSetup({
         Changer de compte
       </button>
     </main>
+    <FeedbackHosts />
+    </>
   );
 }

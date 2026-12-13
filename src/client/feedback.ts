@@ -11,6 +11,8 @@ export interface Toast {
 export interface ConfirmRequest {
   message: string;
   confirmLabel: string;
+  /** Red confirm button for destructive actions (the default); false for a plain primary button. */
+  danger: boolean;
   cancelLabel: string;
   resolve: (ok: boolean) => void;
 }
@@ -61,7 +63,7 @@ export function cancelConfirm(): boolean {
 }
 
 /** Asks in the app's dialog; resolves true when the user confirms. */
-export function confirmAction(message: string, labels: { confirm: string; cancel: string }): Promise<boolean> {
+export function confirmAction(message: string, labels: { confirm: string; cancel: string; danger?: boolean }): Promise<boolean> {
   state.confirm?.resolve(false);
   return new Promise((resolve) => {
     update({
@@ -69,6 +71,7 @@ export function confirmAction(message: string, labels: { confirm: string; cancel
         message,
         confirmLabel: labels.confirm,
         cancelLabel: labels.cancel,
+        danger: labels.danger ?? true,
         resolve: (ok) => {
           update({ confirm: null });
           resolve(ok);

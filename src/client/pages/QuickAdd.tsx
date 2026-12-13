@@ -40,6 +40,19 @@ export function QuickAdd({ items }: { items: Item[] }) {
   // The menu bar steps aside while typing (see styles.css), so it never sits between the field and the keyboard.
   useEffect(() => () => document.body.classList.remove('quick-add-focused'), []);
 
+  // Android's Back closes the keyboard but leaves the focus in the field: when the window grows back to its full
+  // height, drop the focus so the menu bar returns.
+  useEffect(() => {
+    let tallest = window.innerHeight;
+    function onResize() {
+      const h = window.innerHeight;
+      if (h > tallest) tallest = h;
+      if (h >= tallest - 80 && document.activeElement === input.current) input.current?.blur();
+    }
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   function addExisting(item: Item) {
     if (item.onList) {
       showToast(`${item.name} est déjà dans la liste`);
