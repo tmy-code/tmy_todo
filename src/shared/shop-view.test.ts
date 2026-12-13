@@ -43,6 +43,13 @@ describe('shopSections', () => {
     expect(shopSections(items, shop, aisles).remaining).toBe(4);
   });
 
+  it('lists an online shop without aisles', () => {
+    const online = makeShop('s1', { kind: 'online', aisleOrder: ['dry', 'fruit', 'dairy'] });
+    const { sections } = shopSections(items, online, aisles);
+    expect(sections.map((s) => s.title)).toEqual(['À commander', 'Magasin non choisi']);
+    expect(sections.flatMap((s) => s.rows.map((r) => r.id))).toEqual(['5', '1', '2', '4']);
+  });
+
   it('puts ticked rows last in their section and counts the ones ticked here', () => {
     const ticked = [
       makeItem('Avocats', { id: 'a', onList: true, aisleId: 'fruit', shopIds: ['s1'], checked: true, checkedAt: 5, checkedShopId: 's1' }),

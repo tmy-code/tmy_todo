@@ -8,7 +8,7 @@ import { setLeaveGuard } from '../native.ts';
 import { SortableList } from '../sortable-list.tsx';
 import { KindToggle } from './Shops.tsx';
 
-/** One shop: its name and type, the order of its aisles (the order of the shop's own walk), and hiding it. */
+/** One shop: its name and type, the order of its aisles (the order of the shop's own walk; a physical shop only), and hiding it. */
 export function ShopSettings({ shopId }: { shopId: string }) {
   const { shops, aisles } = useData();
   const shop = shops.find((s) => s.id === shopId);
@@ -54,9 +54,13 @@ export function ShopSettings({ shopId }: { shopId: string }) {
         <KindToggle value={kind} onChange={setKind} />
       </form>
 
-      <h2 className="section-title">Ordre des rayons</h2>
-      <p className="muted">Fais glisser les rayons dans l’ordre où tu les croises dans ce magasin.</p>
-      <SortableList items={order} label={(a) => a.name} render={(a) => a.name} onReorder={(ids) => updateShop(shop.id, { aisleOrder: ids })} />
+      {kind === 'store' ? (
+        <>
+          <h2 className="section-title">Ordre des rayons</h2>
+          <p className="muted">Fais glisser les rayons dans l’ordre où tu les croises dans ce magasin.</p>
+          <SortableList items={order} label={(a) => a.name} render={(a) => a.name} onReorder={(ids) => updateShop(shop.id, { aisleOrder: ids })} />
+        </>
+      ) : null}
 
       <div className="danger-zone">
         <button type="button" className="button button-block" onClick={toggleHidden}>

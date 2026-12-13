@@ -8,10 +8,25 @@ import { Icon } from '../icons.tsx';
 import { navigate } from '../router.ts';
 import { QuickAdd } from './QuickAdd.tsx';
 
-/** Physical shops first, then the online ones; hidden shops are left out. */
-function shopOrder(shops: Shop[]): Shop[] {
-  const visible = shops.filter((s) => !s.archived);
-  return [...visible.filter((s) => s.kind === 'store'), ...visible.filter((s) => s.kind === 'online')];
+/** The visible shops of one kind; hidden shops are left out. */
+function shopsOfKind(shops: Shop[], kind: Shop['kind']): Shop[] {
+  return shops.filter((s) => !s.archived && s.kind === kind);
+}
+
+/** One button per shop, leading to its view, with the count of articles left to buy there. */
+function ShopGrid({ shops, left }: { shops: Shop[]; left: Record<string, number> }) {
+  return (
+    <ul className="shop-grid">
+      {shops.map((shop) => (
+        <li key={shop.id}>
+          <button type="button" className="button button-block shop-button" onClick={() => navigate(`/magasin/${shop.id}`)}>
+            <span>{shop.name}</span>
+            <span className="shop-count">{formatCount(left[shop.id] ?? 0, 'article', 'articles')}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function removeWithUndo(item: Item) {
@@ -27,6 +42,8 @@ export function Home() {
   const onList = items.filter((i) => i.onList);
   const checked = onList.filter((i) => i.checked);
   const names = household?.memberNames ?? {};
+  const stores = shopsOfKind(shops, 'store');
+  const online = shopsOfKind(shops, 'online');
 
   function clearBought() {
     const { count, undo } = finishShopping(null);
@@ -36,20 +53,17 @@ export function Home() {
   return (
     <Layout title="Liste">
       <h2 className="section-title">Je suis à…</h2>
-      {shopOrder(shops).length === 0 ? (
+      {stores.length === 0 ? (
         <p className="muted">Aucun magasin pour le moment. Ajoute-en un dans l’onglet Magasins.</p>
       ) : (
-        <ul className="shop-grid">
-          {shopOrder(shops).map((shop) => (
-            <li key={shop.id}>
-              <button type="button" className="button button-block shop-button" onClick={() => navigate(`/magasin/${shop.id}`)}>
-                <span>{shop.name}</span>
-                <span className="shop-count">{formatCount(left[shop.id] ?? 0, 'article', 'articles')}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <ShopGrid shops={stores} left={left} />
       )}
+      {online.length > 0 ? (
+        <>
+          <h2 className="section-title">À commander en ligne</h2>
+          <ShopGrid shops={online} left={left} />
+        </>
+      ) : null}
 
       <h2 className="section-title">Liste ({onList.length})</h2>
       {onList.length === 0 ? (
