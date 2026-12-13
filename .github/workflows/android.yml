@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write # creates the Release
+  pull-requests: read # release notes use the pull request titles
 
 concurrency:
   group: android-${{ github.ref }}
@@ -95,7 +96,15 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
           sha256sum "$apk" > "$apk.sha256"
           prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_SHA^" 2>/dev/null || true)
-          if [ -n "$prev" ]; then git log "$prev..$GITHUB_SHA" --no-merges --format='- %s' > notes.txt; fi
+          # One line per merged pull request, with its title (written in French): it is what the app shows as the notes.
+          # A commit with no pull request falls back to its own subject.
+          if [ -n "$prev" ]; then range="$prev..$GITHUB_SHA"; else range="-1 $GITHUB_SHA"; fi
+          : > notes.txt
+          for sha in $(git rev-list --no-merges $range); do
+            line=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" -q '.[0] | select(.) | "- \(.title) (#\(.number))"' 2>/dev/null || true)
+            [ -n "$line" ] || line="- $(git log -1 --format=%s "$sha")"
+            printf '%s\n' "$line" >> notes.txt
+          done
           [ -s notes.txt ] || git log -1 --format='- %s' > notes.txt
           gh release create "v$ANDROID_VERSION_NAME" "$apk" "$apk.sha256" --target "$GITHUB_SHA" --title "tmy_todo $ANDROID_VERSION_NAME" --notes-file notes.txt
 
