@@ -1,0 +1,52 @@
+# TMY Todo
+
+Workspace rules (hard rules, task size, PR and NAS workflow, handoff between Claude Code and Codex): `<workspace>\AGENTS.md`. Read it first if you have not. `<workspace>` is the workspace root: the `tmy_workspace` checkout this repo is cloned in (`..` from here), at any path.
+
+A shared shopping list for a household of two, on two Android phones (and a wide screen for checking). v1 is the shopping list; later versions add tasks, projects and meals (see [docs/data-model.md](docs/data-model.md)).
+
+## Docs: read only what the task needs
+
+| Doc | Read when |
+|---|---|
+| [CONTEXT.md](CONTEXT.md) | Writing code or screen text (glossary: French screen word to code name) |
+| [docs/data-model.md](docs/data-model.md) | Changing what is stored in Firestore, the security rules or the backup |
+| [docs/adr/](docs/adr/) | Changing the backend (Firebase, no server), photos, the Android app or the NAS backup |
+| [docs/firebase-setup.md](docs/firebase-setup.md) | Setting up Firebase, the signing key, the phones or the backup key (owner steps) |
+
+## Language and tone
+
+The app is French only. Every screen speaks to the user as **"tu"** (not "vous"): "Vérifie la connexion, puis réessaie.", "Ta liste est vide." Strings are written inline in the components. Dates and numbers go through `Intl` with `fr-FR`. Code identifiers are English; the glossary in `CONTEXT.md` maps the French words.
+
+Naming: the project, package, container and NAS folder are snake_case (`tmy_todo`, `tmy_todo_backup`); files are kebab-case English (`shop-view.ts`), except React component files in PascalCase (`ShopView.tsx`) and upper-case docs (`CONTEXT.md`).
+
+## No server: Firebase only
+
+The phones talk only to Firebase (Spark plan: Authentication with Google, Firestore with its offline cache) and to GitHub Releases. There is no Cloud Function, no Cloud Storage and no billing account, and there must never be one: if a quota is exceeded, calls fail until the daily reset, without any charge (ADR 0001).
+
+- The security rules (`firestore.rules`) are the **only access control**. Change them only with a test in `test/rules/`, and run `npm run test:rules` (needs a JDK 21 on `PATH`).
+- **Never `await` a Firestore write in the UI.** Offline, its promise only resolves once the server answers. Fire the write, let the live listener show the result, and send the `.catch` to `reportWriteError` (`src/client/data.ts` does this for every write).
+- Never use `serverTimestamp()`: timestamps are client epoch milliseconds, so they work offline.
+- Write only the changed fields (`updateDoc` with a patch), never a full `setDoc` over an existing document, so two phones editing different fields do not overwrite each other.
+- Quotas to keep in mind (Spark): 50 000 reads and 20 000 writes a day, 1 GiB stored, 10 GiB a month of egress. Only four live listeners (household, items, shops, aisles). Photos are read on demand, cache first.
+- Photos: a small thumbnail lives in the item document, the full photo in its own `photos/{itemId}` document (ADR 0003). Limits are checked in the code (`src/shared/image-budget.ts`) and in the rules.
+
+## This repository is public: no personal data, no secrets
+
+The owner is not technical and relies on these rules being followed in every commit.
+
+- **No personal data**: no names, email addresses, shopping history or exports. Use obviously fake values in tests.
+- **The Firebase settings are not committed** (the gitleaks `gcp-api-key` rule flags them): they go in `.env.local` locally and in GitHub variables in CI; `google-services.json`, `.firebaserc`, service account keys and `*.jks` are gitignored. Document new variables in `.env.example` with empty values only.
+- The service account key of the NAS backup exists only on the NAS (root-owned, mode 600).
+- **Before every commit**, check the staged diff for anything above. If a secret or personal data was ever committed, stop and tell the owner: deleting the file does not remove it from git history.
+
+## Android app
+
+The phones use a sideloaded Android app (ADR 0002): Capacitor wraps the React screens, bundled in the APK. Android-only behaviour lives in `src/client/native.ts`.
+
+- Build: `npm run build:android` (screens into `dist/android`, then `cap sync`), then `./gradlew assembleDebug` in `android/` with `JAVA_HOME` on a **JDK 21**. It needs `.env.local` and `android/app/google-services.json` to sign in; without them the build works and the app shows "Configuration Firebase absente".
+- Test on the owner's phone over USB with `adb` (no emulator). The **debug** keystore SHA-1 and SHA-256 must be registered in the Firebase Android app, like the release ones (`docs/firebase-setup.md`), or Google sign-in fails. A debug and a release build have different signatures: uninstall one before installing the other, and let the app sync first, or unsent changes are lost.
+- The web build (`npm run dev`) is only for development and the wide-screen check.
+
+## NAS backup
+
+`backup/` is a small container (`ghcr.io/tmy-code/tmy_todo_backup`) that exports Firestore to JSON and photo files on the NAS each night, read-only (ADR 0004). `backup-image.yml` builds it on **every push to main with no path filter**, because `update-nas-app.ps1` waits for that commit's build. Its tests run with `npm test`.

@@ -1,0 +1,27 @@
+# --- Personal data: never commit ---
+backups/
+/backup/out/
+*.csv
+
+# Secrets and machine-specific settings
+.env
+.env.*
+!.env.example
+android/app/google-services.json
+.firebaserc
+service-account*.json
+*.jks
+*.keystore
+
+# --- Build and tooling ---
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+*.log
+firebase-debug.log
+firestore-debug.log
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
