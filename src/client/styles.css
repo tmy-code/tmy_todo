@@ -2,7 +2,6 @@
   line-height: 1.4;
   /* The height of the bottom menu bar: everything that sits above it (quick add, save bar, messages) uses this. */
   --tabbar-h: 60px;
-  --quick-add-h: 96px;
 }
 
 html {
