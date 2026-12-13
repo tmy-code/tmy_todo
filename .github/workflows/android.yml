@@ -1,0 +1,99 @@
+# Builds the Android app (docs/adr/0002). On a pull request it only checks that the APK builds. On main it signs the APK and
+# attaches it to a GitHub Release, where Obtainium on the phones picks it up.
+# The Firebase settings are public client config, kept out of git and injected here: the web settings from the repo's
+# variables (VITE_FIREBASE_*), google-services.json from the secret GOOGLE_SERVICES_JSON_BASE64 (docs/firebase-setup.md).
+# The signing key comes from the repo's secrets, set once with <workspace>\infra\android\new-signing-key.ps1.
+name: Android app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # creates the Release
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' }}
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      ANDROID_VERSION_NAME: 1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+
+      - name: Write Firebase config
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            if [ "$PUBLISH" = "true" ]; then
+              echo "::error::No google-services.json in the repo's secrets (GOOGLE_SERVICES_JSON_BASE64). See docs/firebase-setup.md, step 7."
+              exit 1
+            fi
+            echo "::warning::No google-services.json secret: this pull request build cannot sign in with Google."
+          else
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          fi
+
+      - name: Build the screens
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+        run: |
+          if [ "$PUBLISH" = "true" ] && [ -z "$VITE_FIREBASE_API_KEY" ]; then
+            echo "::error::The Firebase web settings are missing from the repo's variables (VITE_FIREBASE_*). See docs/firebase-setup.md, step 8."
+            exit 1
+          fi
+          npm run build:android
+
+      - name: Unpack the signing key
+        if: env.PUBLISH == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::No signing key in the repo's secrets. Run new-signing-key.ps1 first."; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: ./gradlew assembleRelease --console=plain
+
+      - name: Publish the Release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="tmy_todo-$ANDROID_VERSION_NAME.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          git log -1 --format=%s > notes.txt
+          gh release create "v$ANDROID_VERSION_NAME" "$apk" --target "$GITHUB_SHA" --title "TMY Todo $ANDROID_VERSION_NAME" --notes-file notes.txt
+
+      - name: Remove the signing key and the Firebase config
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/release.jks"
+          rm -f android/app/google-services.json

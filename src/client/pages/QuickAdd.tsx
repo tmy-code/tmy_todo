@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { exactMatch, suggest } from '../../shared/search.ts';
+import type { Item } from '../../shared/types.ts';
+import { addToList, createItemOnList, deleteItem, undoAddToList } from '../data.ts';
+import { ItemThumb } from '../components.tsx';
+import { showToast } from '../feedback.ts';
+
+/** How far the on-screen keyboard covers the page, when the WebView does not shrink for it. */
+function useKeyboardOffset(): number {
+  const [offset, setOffset] = useState(0);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    // When the WebView itself shrinks for the keyboard, the page already moved: only shift when it did not.
+    const startHeight = window.innerHeight;
+    const update = () => {
+      const resized = window.innerHeight < startHeight - 80;
+      setOffset(resized ? 0 : Math.max(0, Math.round(startHeight - viewport.height - viewport.offsetTop)));
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, []);
+  return offset;
+}
+
+/** The field at the bottom of the list: type, tap a suggestion, done. The best match sits nearest the thumb. */
+export function QuickAdd({ items }: { items: Item[] }) {
+  const [text, setText] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const offset = useKeyboardOffset();
+  const suggestions = suggest(items, text);
+  const exact = exactMatch(items, text);
+  const typed = text.trim();
+
+  // The menu bar steps aside while typing (see styles.css), so it never sits between the field and the keyboard.
+  useEffect(() => () => document.body.classList.remove('quick-add-focused'), []);
+
+  function addExisting(item: Item) {
+    if (item.onList) {
+      showToast(`${item.name} est déjà dans la liste`);
+    } else {
+      addToList(item.id);
+      showToast(`${item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(item.id) });
+    }
+    done();
+  }
+
+  function addNew() {
+    const name = typed;
+    const id = createItemOnList(name);
+    showToast(`${name} ajouté`, { label: 'Annuler', run: () => deleteItem(id) });
+    done();
+  }
+
+  function done() {
+    setText('');
+    input.current?.focus();
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (typed === '') return;
+    if (exact) addExisting(exact);
+    else addNew();
+  }
+
+  return (
+    <form className="quick-add" onSubmit={submit} style={offset > 0 ? { transform: `translateY(-${offset}px)` } : undefined}>
+      {typed !== '' ? (
+        <ul className="suggestions" aria-label="Suggestions">
+          {[...suggestions].reverse().map((item) => (
+            <li key={item.id}>
+              <button type="button" className="suggestion-main" disabled={item.onList} onClick={() => addExisting(item)}>
+                <ItemThumb item={item} />
+                <span className="item-text">
+                  <span className="item-name">{item.name}</span>
+                  {item.brand || item.quantity ? <span className="item-sub">{[item.brand, item.quantity].filter(Boolean).join(' · ')}</span> : null}
+                </span>
+                {item.onList ? <span className="chip chip-neutral">Déjà dans la liste</span> : <span className="chip">Ajouter</span>}
+              </button>
+            </li>
+          ))}
+          {!exact ? (
+            <li>
+              <button type="button" className="suggestion-main" onClick={addNew}>
+                <span className="item-name">Ajouter « {typed} » (nouvel article)</span>
+              </button>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+      <label className="field">
+        <span className="field-label">Ajouter un article</span>
+        <input
+          ref={input}
+          type="text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onFocus={() => document.body.classList.add('quick-add-focused')}
+          onBlur={() => document.body.classList.remove('quick-add-focused')}
+          enterKeyHint="done"
+          autoComplete="off"
+          autoCapitalize="sentences"
+          placeholder="Lait, pain, œufs…"
+        />
+      </label>
+    </form>
+  );
+}
