@@ -55,6 +55,10 @@ export interface Item {
   checkedAt: number | null;
   checkedBy: string | null;
   checkedShopId: string | null;
+  /** Marked "Urgent": shown first. Missing in older documents (read as false). */
+  urgent: boolean;
+  /** "À acheter avant le": a local date `YYYY-MM-DD`, or null. Missing in older documents (read as null). */
+  dueDate: string | null;
   useCount: number;
   lastBoughtAt: number | null;
   createdAt: number;
@@ -72,4 +76,4 @@ export interface Photo {
   updatedAt: number;
 }
 
-export type ItemFields = Pick<Item, 'name' | 'brand' | 'quantity' | 'note' | 'aisleId' | 'shopIds'>;
+export type ItemFields = Pick<Item, 'name' | 'brand' | 'quantity' | 'note' | 'aisleId' | 'shopIds' | 'urgent' | 'dueDate'>;

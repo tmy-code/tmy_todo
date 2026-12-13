@@ -1,4 +1,5 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { dueLabel, todayKey } from '../shared/priority.ts';
 import type { Item, Shop } from '../shared/types.ts';
 import { dismissWriteError, useData } from './data.ts';
 import { confirmAction, dismissToast, useFeedback } from './feedback.ts';
@@ -259,6 +260,19 @@ export function ShopChips({ shopIds, shops }: { shopIds: string[]; shops: Shop[]
           {name}
         </span>
       ))}
+    </span>
+  );
+}
+
+/** "Urgent" and how close the due date is, as small chips. Nothing when the item has neither. */
+export function PriorityChips({ item }: { item: Pick<Item, 'urgent' | 'dueDate' | 'checked'> }) {
+  if (item.checked) return null;
+  const due = dueLabel(item, todayKey());
+  if (!item.urgent && !due) return null;
+  return (
+    <span className="chip-row">
+      {item.urgent ? <span className="chip chip-urgent">Urgent</span> : null}
+      {due ? <span className={`chip chip-due-${due.tone}`}>{due.text}</span> : null}
     </span>
   );
 }
