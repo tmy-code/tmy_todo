@@ -706,6 +706,11 @@ textarea {
   color: var(--warning-text);
 }
 
+.banner-info {
+  background: var(--info-bg);
+  color: var(--info-text);
+}
+
 .banner ul {
   margin: 4px 0 8px;
   padding-left: 20px;
