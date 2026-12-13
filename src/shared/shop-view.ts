@@ -9,6 +9,7 @@ export interface ShopSection {
 
 export const OTHER_AISLES = 'Autres rayons';
 export const NO_SHOP_CHOSEN = 'Magasin non choisi';
+export const TO_ORDER = 'À commander';
 
 /** The shop's own order of aisles, kept to the aisles that still exist, then the aisles it does not know yet. */
 export function effectiveAisleOrder(shop: Shop, aisles: Aisle[]): string[] {
@@ -49,7 +50,8 @@ function groupByAisle(rows: Item[], order: string[], aisles: Aisle[], keyPrefix:
 
 /**
  * What to show in a shop: the items on the list that can be bought there, by aisle in the shop's own order, then the items
- * with no shop chosen under their own heading so nothing is forgotten. `remaining` counts the unticked rows;
+ * with no shop chosen under their own heading so nothing is forgotten. Aisles only exist in a physical shop: an online
+ * shop lists its items under one heading. `remaining` counts the unticked rows;
  * `checkedHere` the rows ticked in this shop.
  */
 export function shopSections(items: Item[], shop: Shop, aisles: Aisle[]): { sections: ShopSection[]; remaining: number; checkedHere: number } {
@@ -57,8 +59,11 @@ export function shopSections(items: Item[], shop: Shop, aisles: Aisle[]): { sect
   const order = effectiveAisleOrder(shop, aisles);
   const chosen = here.filter((i) => i.shopIds.length > 0);
   const unchosen = here.filter((i) => i.shopIds.length === 0);
-  const sections = groupByAisle(chosen, order, aisles, '');
-  const loose = groupByAisle(unchosen, order, aisles, 'nochoice-');
+  const online = shop.kind === 'online';
+  const sections = online
+    ? chosen.length > 0 ? [{ key: 'toorder', title: TO_ORDER, rows: sortRows(chosen) }] : []
+    : groupByAisle(chosen, order, aisles, '');
+  const loose = online ? (unchosen.length > 0 ? [{ key: 'nochoice-all', title: NO_SHOP_CHOSEN, rows: sortRows(unchosen) }] : []) : groupByAisle(unchosen, order, aisles, 'nochoice-');
   if (loose.length > 0) {
     // One heading for all of them, their rows still grouped by aisle order.
     sections.push({ key: 'nochoice', title: NO_SHOP_CHOSEN, rows: loose.flatMap((s) => s.rows) });
