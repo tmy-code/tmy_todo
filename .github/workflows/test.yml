@@ -1,0 +1,34 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backup/package-lock.json
+      - run: npm ci
+      # The backup exporter has its own package; the type check needs its types.
+      - run: npm ci --prefix backup
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      # The security rules are the only access control: test them on the Firestore emulator (needs Java).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm run test:rules

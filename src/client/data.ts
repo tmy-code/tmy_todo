@@ -1,0 +1,346 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromCache,
+  increment,
+  onSnapshot,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  type DocumentData,
+  type QuerySnapshot,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { useSyncExternalStore } from 'react';
+import { addToListPatch, checkPatch, finishPatch, finishTargets, newItem, removeFromListPatch, restorePatch } from '../shared/list-actions.ts';
+import { collator, normalize } from '../shared/text.ts';
+import type { Aisle, Household, Item, ItemFields, Photo, Shop, ShopKind } from '../shared/types.ts';
+import { db } from './firebase.ts';
+
+export interface SyncInfo {
+  tone: 'synced' | 'syncing' | 'offline';
+  pending: number;
+}
+
+export interface DataState {
+  status: 'loading' | 'ready' | 'error';
+  household: Household | null;
+  items: Item[];
+  shops: Shop[];
+  aisles: Aisle[];
+  sync: SyncInfo;
+  writeError: string | null;
+  /** What went wrong while reading, when `status` is 'error'. */
+  error: string | null;
+}
+
+export type PhotoChange = { kind: 'set'; data: string; thumb: string; width: number; height: number } | { kind: 'remove' };
+
+const WRITE_ERROR = "La modification n’a pas pu être enregistrée. Vérifie la connexion, puis réessaie.";
+/** Firestore says "from cache" until the server answers; a moment of that at start-up is not "offline". */
+const CACHE_GRACE_MS = 4000;
+const BATCH_LIMIT = 400;
+
+const EMPTY: DataState = {
+  status: 'loading',
+  household: null,
+  items: [],
+  shops: [],
+  aisles: [],
+  sync: { tone: 'syncing', pending: 0 },
+  writeError: null,
+  error: null,
+};
+
+let state: DataState = EMPTY;
+const listeners = new Set<() => void>();
+let hid: string | null = null;
+let uid = '';
+let unsubs: Unsubscribe[] = [];
+let ready = { household: false, items: false, shops: false, aisles: false };
+let pendingDocs = { household: 0, items: 0, shops: 0, aisles: 0 };
+let fromCache = false;
+let cacheSince = 0;
+let graceTimer: ReturnType<typeof setTimeout> | undefined;
+let online = typeof navigator === 'undefined' ? true : navigator.onLine;
+
+function emit(patch: Partial<DataState>): void {
+  state = { ...state, ...patch };
+  listeners.forEach((l) => l());
+}
+
+function recomputeSync(): void {
+  const pending = pendingDocs.household + pendingDocs.items + pendingDocs.shops + pendingDocs.aisles;
+  const cacheOnly = fromCache && Date.now() - cacheSince >= CACHE_GRACE_MS;
+  const tone: SyncInfo['tone'] = !online || cacheOnly ? 'offline' : pending > 0 ? 'syncing' : 'synced';
+  if (tone !== state.sync.tone || pending !== state.sync.pending) emit({ sync: { tone, pending } });
+  clearTimeout(graceTimer);
+  if (fromCache && online && !cacheOnly) graceTimer = setTimeout(recomputeSync, CACHE_GRACE_MS - (Date.now() - cacheSince) + 20);
+}
+
+function markReady(key: keyof typeof ready): void {
+  ready[key] = true;
+  if (state.status !== 'error' && Object.values(ready).every(Boolean)) emit({ status: 'ready' });
+}
+
+function readError(code: string): string {
+  if (code === 'permission-denied') return "Ton compte n’a pas accès à ce foyer. Déconnecte-toi, puis reconnecte-toi avec la bonne adresse.";
+  if (code === 'resource-exhausted') return "La limite d’utilisation gratuite du jour est atteinte. Réessaie demain.";
+  return 'Les données ne se chargent pas. Vérifie la connexion internet, puis réessaie.';
+}
+
+function listen(col: 'items' | 'shops' | 'aisles', apply: (snap: QuerySnapshot<DocumentData>) => void): Unsubscribe {
+  return onSnapshot(
+    collection(db, 'households', hid!, col),
+    { includeMetadataChanges: true },
+    (snap) => {
+      pendingDocs[col] = snap.docs.filter((d) => d.metadata.hasPendingWrites).length;
+      if (col === 'items') {
+        const was = fromCache;
+        fromCache = snap.metadata.fromCache;
+        if (fromCache && !was) cacheSince = Date.now();
+      }
+      apply(snap);
+      markReady(col);
+      recomputeSync();
+    },
+    (error) => emit({ status: 'error', error: readError(error.code) }),
+  );
+}
+
+/** Starts the live listeners for the household: its document, items, shops and aisles. */
+export function startData(householdId: string, userId: string): void {
+  stopData();
+  hid = householdId;
+  uid = userId;
+  unsubs = [
+    onSnapshot(
+      doc(db, 'households', householdId),
+      { includeMetadataChanges: true },
+      (snap) => {
+        pendingDocs.household = snap.metadata.hasPendingWrites ? 1 : 0;
+        emit({ household: snap.exists() ? (snap.data() as Household) : null });
+        markReady('household');
+        recomputeSync();
+      },
+      (error) => emit({ status: 'error', error: readError(error.code) }),
+    ),
+    listen('items', (snap) => {
+      const items = snap.docs.map((d) => ({ ...(d.data() as Omit<Item, 'id'>), id: d.id }));
+      items.sort((a, b) => collator.compare(a.name, b.name));
+      emit({ items });
+    }),
+    listen('shops', (snap) => {
+      const shops = snap.docs.map((d) => ({ ...(d.data() as Omit<Shop, 'id'>), id: d.id }));
+      shops.sort((a, b) => a.sortOrder - b.sortOrder || collator.compare(a.name, b.name));
+      emit({ shops });
+    }),
+    listen('aisles', (snap) => {
+      const aisles = snap.docs.map((d) => ({ ...(d.data() as Omit<Aisle, 'id'>), id: d.id }));
+      aisles.sort((a, b) => a.defaultOrder - b.defaultOrder || collator.compare(a.name, b.name));
+      emit({ aisles });
+    }),
+  ];
+  window.addEventListener('online', onNetwork);
+  window.addEventListener('offline', onNetwork);
+}
+
+function onNetwork(): void {
+  online = navigator.onLine;
+  recomputeSync();
+}
+
+export function stopData(): void {
+  unsubs.forEach((u) => u());
+  unsubs = [];
+  clearTimeout(graceTimer);
+  window.removeEventListener('online', onNetwork);
+  window.removeEventListener('offline', onNetwork);
+  hid = null;
+  ready = { household: false, items: false, shops: false, aisles: false };
+  pendingDocs = { household: 0, items: 0, shops: 0, aisles: 0 };
+  fromCache = false;
+  state = EMPTY;
+  listeners.forEach((l) => l());
+}
+
+export function useData(): DataState {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => state,
+  );
+}
+
+/** Where a failed write ends up: a banner. Writes are never awaited by the screens (offline they only resolve once sent). */
+export function reportWriteError(): void {
+  emit({ writeError: WRITE_ERROR });
+}
+
+export function dismissWriteError(): void {
+  emit({ writeError: null });
+}
+
+function fire(promise: Promise<unknown>): void {
+  promise.catch(reportWriteError);
+}
+
+function col(name: 'items' | 'shops' | 'aisles' | 'photos') {
+  return collection(db, 'households', hid!, name);
+}
+
+function itemRef(id: string) {
+  return doc(db, 'households', hid!, 'items', id);
+}
+
+function findItem(id: string): Item | undefined {
+  return state.items.find((i) => i.id === id);
+}
+
+/** Puts an item on the list. */
+export function addToList(itemId: string): void {
+  fire(updateDoc(itemRef(itemId), { ...addToListPatch(Date.now(), uid), useCount: increment(1) }));
+}
+
+/** Creates an item known only by its name and puts it on the list. Returns its id. */
+export function createItemOnList(name: string): string {
+  const id = doc(col('items')).id;
+  fire(setDoc(itemRef(id), newItem(name, Date.now(), uid, true)));
+  return id;
+}
+
+/** Takes an item off the list without buying it. */
+export function removeFromList(itemId: string): void {
+  fire(updateDoc(itemRef(itemId), removeFromListPatch(Date.now(), uid)));
+}
+
+/** Undoes "add to the list": off the list again, and not counted as a use. */
+export function undoAddToList(itemId: string): void {
+  fire(updateDoc(itemRef(itemId), { ...removeFromListPatch(Date.now(), uid), useCount: increment(-1) }));
+}
+
+/** Puts an item back on the list exactly as it was (the Undo of removing it). */
+export function restoreItem(before: Item): void {
+  fire(updateDoc(itemRef(before.id), restorePatch(before)));
+}
+
+/** Ticks or unticks an item bought in a shop. */
+export function setChecked(itemId: string, checked: boolean, shopId: string): void {
+  fire(updateDoc(itemRef(itemId), checkPatch(checked, shopId, Date.now(), uid)));
+}
+
+/** Clears what was ticked (in one shop, or everywhere when `shopId` is null) from the list, in one batch. */
+export function finishShopping(shopId: string | null): { count: number; undo: () => void } {
+  const targets = finishTargets(state.items, shopId);
+  const now = Date.now();
+  for (let i = 0; i < targets.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const item of targets.slice(i, i + BATCH_LIMIT)) batch.update(itemRef(item.id), finishPatch(item, now, uid));
+    fire(batch.commit());
+  }
+  return {
+    count: targets.length,
+    undo: () => {
+      for (let i = 0; i < targets.length; i += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        for (const item of targets.slice(i, i + BATCH_LIMIT)) batch.update(itemRef(item.id), restorePatch(item));
+        fire(batch.commit());
+      }
+    },
+  };
+}
+
+/**
+ * Creates (id null) or edits an item, optionally with a new photo or the photo removed. Only the changed fields are written, so
+ * two phones editing different fields do not overwrite each other. Returns the item id.
+ */
+export function saveItem(id: string | null, fields: ItemFields, photo: PhotoChange | undefined): string {
+  const now = Date.now();
+  const itemId = id ?? doc(col('items')).id;
+  const batch = writeBatch(db);
+  const known = id ? findItem(id) : undefined;
+  const base = { ...fields, name: fields.name.trim(), nameKey: normalize(fields.name), updatedAt: now, updatedBy: uid };
+  const photoRef = doc(db, 'households', hid!, 'photos', itemId);
+  let photoFields: Partial<Pick<Item, 'thumb' | 'photoVersion'>> = {};
+  if (photo?.kind === 'set') {
+    // Always above the previous version, even after a removal, so a copy cached on a phone can never look current.
+    const version = Math.max((known?.photoVersion ?? 0) + 1, Math.floor(now / 1000));
+    photoFields = { thumb: photo.thumb, photoVersion: version };
+    const document: Photo = { version, data: photo.data, width: photo.width, height: photo.height, updatedAt: now };
+    batch.set(photoRef, document);
+  } else if (photo?.kind === 'remove') {
+    photoFields = { thumb: null, photoVersion: 0 };
+    batch.delete(photoRef);
+  }
+  if (known) batch.update(itemRef(itemId), { ...base, ...photoFields });
+  else batch.set(itemRef(itemId), { ...newItem(fields.name, now, uid, false), ...base, ...photoFields });
+  fire(batch.commit());
+  return itemId;
+}
+
+/** Deletes an item and its photo. */
+export function deleteItem(id: string): void {
+  const batch = writeBatch(db);
+  batch.delete(itemRef(id));
+  batch.delete(doc(db, 'households', hid!, 'photos', id));
+  fire(batch.commit());
+}
+
+export function createShop(name: string, kind: ShopKind): string {
+  const now = Date.now();
+  const id = doc(col('shops')).id;
+  const shop: Omit<Shop, 'id'> = {
+    name: name.trim(),
+    kind,
+    aisleOrder: state.aisles.map((a) => a.id),
+    sortOrder: state.shops.reduce((max, s) => Math.max(max, s.sortOrder), -1) + 1,
+    archived: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+  fire(setDoc(doc(db, 'households', hid!, 'shops', id), shop));
+  return id;
+}
+
+export function updateShop(id: string, patch: Partial<Pick<Shop, 'name' | 'kind' | 'aisleOrder' | 'sortOrder' | 'archived'>>): void {
+  fire(updateDoc(doc(db, 'households', hid!, 'shops', id), { ...patch, updatedAt: Date.now() }));
+}
+
+export function createAisle(name: string): string {
+  const now = Date.now();
+  const id = doc(col('aisles')).id;
+  const aisle: Omit<Aisle, 'id'> = {
+    name: name.trim(),
+    defaultOrder: state.aisles.reduce((max, a) => Math.max(max, a.defaultOrder), -1) + 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  fire(setDoc(doc(db, 'households', hid!, 'aisles', id), aisle));
+  return id;
+}
+
+export function renameAisle(id: string, name: string): void {
+  fire(updateDoc(doc(db, 'households', hid!, 'aisles', id), { name: name.trim(), updatedAt: Date.now() }));
+}
+
+/** The full photo of an item: from the phone's copy when it is the current version, else from the server. Null if unavailable. */
+export async function loadPhoto(itemId: string, version: number): Promise<string | null> {
+  if (!hid || version === 0) return null;
+  const ref = doc(db, 'households', hid, 'photos', itemId);
+  try {
+    const cached = await getDocFromCache(ref);
+    if (cached.exists() && (cached.data() as Photo).version === version) return (cached.data() as Photo).data;
+  } catch {
+    // Not in the phone's copy.
+  }
+  if (!navigator.onLine) return null;
+  try {
+    const snap = await getDoc(ref);
+    return snap.exists() ? (snap.data() as Photo).data : null;
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,19 @@
+# Context: words used on screen and in code
+
+The app is in French; code uses the English names on the right. Use the French word in every screen text.
+
+| On screen (French) | In code | Meaning |
+|---|---|---|
+| Liste | `list`, `onList` | The shopping list: the articles to buy now. An article is "on the list" when `onList` is true. |
+| Article | `item` (`Item`) | Something that can be bought. The memory of all articles is kept, so it can be added again in two taps. |
+| Articles (the memory) | `items` | Every article ever created, on the list or not. |
+| Magasin | `shop` (`Shop`) | A place to buy: physique (`kind: 'store'`) or en ligne (`kind: 'online'`). |
+| Rayon | `aisle` (`Aisle`) | A section of a shop (Fruits et légumes, Surgelés…). |
+| Ordre des rayons | `aisleOrder` | The order in which a given shop's aisles are walked. Set per shop. |
+| Foyer | `household` | The two people who share the list. All data belongs to a household. |
+| Coché, Acheté | `checked` | An article ticked in a shop while shopping. |
+| Terminer les courses | `finishShopping` | Takes the articles ticked in this shop off the list. |
+| Je suis à… | shop picker | The home screen's buttons: one per shop. |
+| Ajout rapide | quick add (`QuickAdd`) | The field at the bottom of the home screen. |
+| Magasin non choisi | no shop (`shopIds` empty) | An article with no shop appears in every shop, under this heading. |
+| Photo | `thumb`, `photos/{itemId}` | A small thumbnail in the article, the full photo in its own document. |

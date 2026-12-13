@@ -1,0 +1,17 @@
+{
+  "name": "tmy_todo_backup",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Nightly read-only export of the tmy_todo Firestore data to the NAS (docs/adr/0004).",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node run-loop.ts",
+    "once": "node run-loop.ts --once"
+  },
+  "dependencies": {
+    "firebase-admin": "14.6.0"
+  }
+}

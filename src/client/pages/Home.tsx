@@ -1,0 +1,94 @@
+import { homeSections, remainingByShop } from '../../shared/shop-view.ts';
+import type { Item, Shop } from '../../shared/types.ts';
+import { ItemThumb, Layout, ShopChips } from '../components.tsx';
+import { finishShopping, removeFromList, restoreItem, useData } from '../data.ts';
+import { showToast } from '../feedback.ts';
+import { formatCount, pluriel } from '../format.ts';
+import { Icon } from '../icons.tsx';
+import { navigate } from '../router.ts';
+import { QuickAdd } from './QuickAdd.tsx';
+
+/** Physical shops first, then the online ones; hidden shops are left out. */
+function shopOrder(shops: Shop[]): Shop[] {
+  const visible = shops.filter((s) => !s.archived);
+  return [...visible.filter((s) => s.kind === 'store'), ...visible.filter((s) => s.kind === 'online')];
+}
+
+function removeWithUndo(item: Item) {
+  removeFromList(item.id);
+  showToast(`${item.name} retiré de la liste`, { label: 'Annuler', run: () => restoreItem(item) });
+}
+
+/** The home screen: pick the shop you are in, see the whole list, add an article in two taps. */
+export function Home() {
+  const { items, shops, aisles, household } = useData();
+  const left = remainingByShop(items, shops);
+  const sections = homeSections(items, aisles);
+  const onList = items.filter((i) => i.onList);
+  const checked = onList.filter((i) => i.checked);
+  const names = household?.memberNames ?? {};
+
+  function clearBought() {
+    const { count, undo } = finishShopping(null);
+    showToast(`${count} ${pluriel(count, 'article retiré', 'articles retirés')} de la liste`, { label: 'Annuler', run: undo });
+  }
+
+  return (
+    <Layout title="Liste">
+      <h2 className="section-title">Je suis à…</h2>
+      {shopOrder(shops).length === 0 ? (
+        <p className="muted">Aucun magasin pour le moment. Ajoute-en un dans l’onglet Magasins.</p>
+      ) : (
+        <ul className="shop-grid">
+          {shopOrder(shops).map((shop) => (
+            <li key={shop.id}>
+              <button type="button" className="button button-block shop-button" onClick={() => navigate(`/magasin/${shop.id}`)}>
+                <span>{shop.name}</span>
+                <span className="shop-count">{formatCount(left[shop.id] ?? 0, 'article', 'articles')}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h2 className="section-title">Liste ({onList.length})</h2>
+      {onList.length === 0 ? (
+        <p className="empty">Ta liste est vide. Tape le nom d’un article en bas de l’écran pour l’ajouter.</p>
+      ) : (
+        sections.map((section) => (
+          <section key={section.key}>
+            <h3 className="group-title">{section.title}</h3>
+            <ul className="list">
+              {section.rows.map((item) => (
+                <li key={item.id}>
+                  <div className="item-line">
+                    <ItemThumb item={item} />
+                    <a className="item-text" href={`#/article/${item.id}`}>
+                      <span className="item-name">{item.name}</span>
+                      {item.brand || item.quantity ? <span className="item-sub">{[item.brand, item.quantity].filter(Boolean).join(' · ')}</span> : null}
+                      <ShopChips shopIds={item.shopIds} shops={shops} />
+                      {item.checked ? (
+                        <span className="chip chip-by">
+                          <Icon name="check" /> acheté{item.checkedBy ? ` par ${names[item.checkedBy] ?? 'quelqu’un'}` : ''}
+                        </span>
+                      ) : null}
+                    </a>
+                    <button type="button" className="icon-button icon-button-small" aria-label={`Retirer ${item.name} de la liste`} onClick={() => removeWithUndo(item)}>
+                      <Icon name="close" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
+      {checked.length > 0 ? (
+        <button type="button" className="button button-block" onClick={clearBought}>
+          Retirer {checked.length === 1 ? 'l’article acheté' : `les ${checked.length} articles achetés`}
+        </button>
+      ) : null}
+      <QuickAdd items={items} />
+    </Layout>
+  );
+}

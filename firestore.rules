@@ -1,0 +1,82 @@
+rules_version = '2';
+
+// The only access control of the app (docs/adr/0001): everything under a household is for its members.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMember(hid) {
+      return signedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/households/$(hid)).data.memberUids;
+    }
+
+    // Same, as the household will be once the whole write is applied: lets the batch that creates a household also write its
+    // first aisles and shops.
+    function isMemberAfter(hid) {
+      return signedIn()
+        && request.auth.uid in getAfter(/databases/$(database)/documents/households/$(hid)).data.memberUids;
+    }
+
+    // The signed-in user's verified email is in the household's invite list.
+    function invited(data) {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in data.invitedEmails;
+    }
+
+    // Which household a user belongs to: only that user reads and writes it.
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['householdId'])
+        && request.resource.data.householdId is string;
+    }
+
+    match /households/{hid} {
+      allow read: if isMember(hid) || invited(resource.data);
+
+      allow create: if signedIn()
+        && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.invitedEmails is list
+        && request.resource.data.invitedEmails.size() <= 5
+        && request.resource.data.keys().hasOnly(['name', 'memberUids', 'memberNames', 'invitedEmails', 'createdAt', 'createdBy', 'schemaVersion']);
+
+      allow update: if
+        // A member renames the household, edits the invites or the display names.
+        (isMember(hid)
+          && request.resource.data.memberUids == resource.data.memberUids
+          && request.resource.data.invitedEmails.size() <= 5
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'invitedEmails', 'memberNames']))
+        // An invited user joins: appends itself to the members and removes its own invite, nothing else.
+        || (invited(resource.data)
+          && request.resource.data.memberUids == resource.data.memberUids.concat([request.auth.uid])
+          && request.resource.data.invitedEmails == resource.data.invitedEmails.removeAll([request.auth.token.email])
+          && request.resource.data.memberUids.size() <= 6
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'invitedEmails', 'memberNames']));
+
+      allow delete: if false;
+    }
+
+    // v2 and later add their own collections to this list.
+    match /households/{hid}/{coll}/{id} {
+      allow read: if isMember(hid) && coll in ['items', 'photos', 'shops', 'aisles'];
+
+      allow write: if isMemberAfter(hid) && coll in ['items', 'photos', 'shops', 'aisles']
+        && (coll != 'items' || request.method == 'delete'
+          || (request.resource.data.name is string
+            && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80
+            && request.resource.data.shopIds is list && request.resource.data.shopIds.size() <= 20
+            && (request.resource.data.thumb == null || request.resource.data.thumb.size() <= 16000)))
+        && (coll != 'photos' || request.method == 'delete'
+          || request.resource.data.data.size() <= 300000);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

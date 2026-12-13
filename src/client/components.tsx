@@ -1,0 +1,310 @@
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import type { Item, Shop } from '../shared/types.ts';
+import { dismissWriteError, useData } from './data.ts';
+import { confirmAction, dismissToast, useFeedback } from './feedback.ts';
+import { formatCount } from './format.ts';
+import { Icon, type IconName } from './icons.tsx';
+import { leaveAllowed } from './native.ts';
+import { navigate, useRoute } from './router.ts';
+
+/** A link that first asks the open screen whether it may be left (unsaved input), then goes there. */
+export function GuardedLink({ to, className, children, ...rest }: { to: string; className?: string; children: ReactNode } & { 'aria-label'?: string; 'aria-current'?: 'page' }) {
+  function go(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    void leaveAllowed().then((ok) => {
+      if (ok) navigate(to);
+    });
+  }
+  return (
+    <a className={className} href={`#${to}`} onClick={go} {...rest}>
+      {children}
+    </a>
+  );
+}
+
+export function Layout({
+  title,
+  back,
+  titleAction,
+  entry,
+  children,
+}: {
+  title: string;
+  back?: string;
+  /** Sits right next to the page's name, for acting on what it names. */
+  titleAction?: ReactNode;
+  /** A screen with typed input: on a phone the bottom menu is hidden so it does not cover the keyboard and the save button. */
+  entry?: boolean;
+  children: ReactNode;
+}) {
+  // "_todo" sits at the left of every top bar and leads home; the page's own name is its heading below. Home screens (no back
+  // arrow) would only repeat it, so their heading is for screen readers only.
+  return (
+    <>
+      <header className="topbar">
+        <div className="topbar-side">
+          {back !== undefined ? (
+            <GuardedLink className="back" to={back} aria-label="Retour">
+              ‹
+            </GuardedLink>
+          ) : null}
+          <GuardedLink className="home-link" to="/">
+            _todo
+          </GuardedLink>
+        </div>
+        <TabBar entry={entry} />
+        <div className="topbar-side topbar-end">
+          <SyncBadge />
+        </div>
+      </header>
+      <WriteErrorBanner />
+      <main>
+        {titleAction ? (
+          <div className="page-title-row">
+            <h1 className="page-title">{title}</h1>
+            {titleAction}
+          </div>
+        ) : (
+          <h1 className={back !== undefined ? 'page-title' : 'visually-hidden'}>{title}</h1>
+        )}
+        {children}
+      </main>
+      <FeedbackHosts />
+    </>
+  );
+}
+
+/** Toasts and confirm dialogs. Every screen renders this once, also those without Layout (sign-in, household setup),
+ *  or confirmAction() waits for an answer to a dialog nobody can see. */
+export function FeedbackHosts() {
+  return (
+    <>
+      <ToastHost />
+      <ConfirmHost />
+    </>
+  );
+}
+
+const SECTIONS: readonly { key: string; label: string; path: string; icon: IconName }[] = [
+  { key: 'list', label: 'Liste', path: '/', icon: 'list' },
+  { key: 'items', label: 'Articles', path: '/articles', icon: 'cart' },
+  { key: 'shops', label: 'Magasins', path: '/magasins', icon: 'store' },
+  { key: 'settings', label: 'Réglages', path: '/reglages', icon: 'settings' },
+];
+
+/** Which menu entry the screen at this route belongs to. */
+function sectionOf([first]: string[]): string {
+  if (first === 'articles' || first === 'article') return 'items';
+  if (first === 'magasins') return 'shops';
+  if (first === 'reglages') return 'settings';
+  return 'list';
+}
+
+/** The main sections, one tap away: a bar along the bottom on a phone, in the top bar on a wide screen. */
+function TabBar({ entry }: { entry?: boolean }) {
+  const current = sectionOf(useRoute());
+  return (
+    <nav className={`tabbar${entry ? ' tabbar-entry' : ''}`} aria-label="Menu principal">
+      {SECTIONS.map(({ key, label, path, icon }) => (
+        <GuardedLink key={key} to={path} className={key === current ? 'active' : undefined} aria-current={key === current ? 'page' : undefined}>
+          <Icon name={icon} />
+          <span>{label}</span>
+        </GuardedLink>
+      ))}
+    </nav>
+  );
+}
+
+function SyncBadge() {
+  const { sync } = useData();
+  const waiting = sync.pending;
+  let label: string;
+  if (sync.tone === 'offline') label = waiting > 0 ? `Hors ligne · ${waiting} en attente` : 'Hors ligne';
+  else if (sync.tone === 'syncing') label = 'Synchronisation…';
+  else label = 'Synchronisé';
+  // When all is well only a small tick shows, so the page title keeps the room; problems are spelled out.
+  return (
+    <span className={`sync sync-${sync.tone}`} role="status" title={label} aria-label={label}>
+      <Icon name={sync.tone === 'synced' ? 'check' : sync.tone === 'offline' ? 'cloudOff' : 'sync'} />
+      <span className="sync-label">{label}</span>
+    </span>
+  );
+}
+
+/** A write that Firestore refused (rules, quota, deleted document): said once, calmly, with what to do. */
+function WriteErrorBanner() {
+  const { writeError } = useData();
+  if (!writeError) return null;
+  return (
+    <div className="banner banner-error" role="alert">
+      <p>{writeError}</p>
+      <button type="button" className="button button-small" onClick={dismissWriteError}>
+        Fermer
+      </button>
+    </div>
+  );
+}
+
+function ToastHost() {
+  const { toast } = useFeedback();
+  return (
+    <div className="toast-host" role="status" aria-live="polite">
+      {toast ? (
+        <div className="toast" key={toast.id}>
+          <span>{toast.text}</span>
+          {toast.undo ? (
+            <button
+              type="button"
+              onClick={() => {
+                const undo = toast.undo!;
+                dismissToast();
+                void undo.run();
+              }}
+            >
+              {toast.undo.label}
+            </button>
+          ) : null}
+          <button type="button" className="toast-close" onClick={dismissToast} aria-label="Fermer le message">
+            ×
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ConfirmHost() {
+  const { confirm } = useFeedback();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    if (confirm && !el.open) el.showModal();
+    if (!confirm && el.open) el.close();
+  }, [confirm]);
+  return (
+    <dialog
+      ref={dialog}
+      className="confirm"
+      onCancel={(e) => {
+        e.preventDefault();
+        confirm?.resolve(false);
+      }}
+    >
+      {confirm ? (
+        <>
+          <p>{confirm.message}</p>
+          <div className="actions">
+            {/* Cancel first and focused: the safe choice is the default one. */}
+            <button type="button" className="button" autoFocus onClick={() => confirm.resolve(false)}>
+              {confirm.cancelLabel}
+            </button>
+            <button type="button" className={confirm.danger ? 'button button-danger-solid' : 'button button-primary'} onClick={() => confirm.resolve(true)}>
+              {confirm.confirmLabel}
+            </button>
+          </div>
+        </>
+      ) : null}
+    </dialog>
+  );
+}
+
+/** Asks before deleting something, in the app's own dialog. */
+export function confirmDelete(message: string): Promise<boolean> {
+  return confirmAction(message, { confirm: 'Supprimer', cancel: 'Annuler' });
+}
+
+/** A form's error, brought into view when it appears so it isn't missed below the fold. */
+export function FormError({ error }: { error: string | null }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [error]);
+  if (!error) return null;
+  return (
+    <p ref={ref} className="banner banner-error" role="alert">
+      {error}
+    </p>
+  );
+}
+
+export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
+  return (
+    <label className={`field ${error ? 'field-invalid' : ''}`}>
+      <span className="field-label">{label}</span>
+      {children}
+      {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
+    </label>
+  );
+}
+
+/** The item's thumbnail, or an empty frame so rows keep their alignment. */
+export function ItemThumb({ item }: { item: Pick<Item, 'thumb'> }) {
+  if (item.thumb) return <img className="thumb" src={item.thumb} alt="" loading="lazy" />;
+  return (
+    <span className="thumb thumb-empty" aria-hidden="true">
+      <Icon name="cart" />
+    </span>
+  );
+}
+
+/** The shops an item can be bought in, as small chips. Nothing when it has no shop chosen. */
+export function ShopChips({ shopIds, shops }: { shopIds: string[]; shops: Shop[] }) {
+  const names = shopIds.map((id) => shops.find((s) => s.id === id)?.name).filter((n): n is string => Boolean(n));
+  if (names.length === 0) return null;
+  return (
+    <span className="chip-row">
+      {names.map((name) => (
+        <span key={name} className="chip chip-shop">
+          {name}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Choices shown as outlined chips, ticked when chosen. In single mode a second tap on the chosen one clears it. */
+export function ChoiceChips<T extends string>({
+  options,
+  value,
+  multiple,
+  onChange,
+  label,
+}: {
+  options: { value: T; label: string }[];
+  value: T[];
+  multiple?: boolean;
+  onChange: (next: T[]) => void;
+  label: string;
+}) {
+  function toggle(v: T) {
+    const on = value.includes(v);
+    if (multiple) onChange(on ? value.filter((x) => x !== v) : [...value, v]);
+    else onChange(on ? [] : [v]);
+  }
+  return (
+    <div className="choice-chips" role="group" aria-label={label}>
+      {options.map((o) => {
+        const on = value.includes(o.value);
+        return (
+          <button key={o.value} type="button" className="choice-chip" aria-pressed={on} onClick={() => toggle(o.value)}>
+            {on ? <Icon name="check" /> : null}
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function NotFound() {
+  return (
+    <Layout title="Page introuvable" back="/">
+      <p className="empty">Cette page n’existe pas, ou l’article a été supprimé.</p>
+    </Layout>
+  );
+}
+
+export function Loading() {
+  return <p className="empty loading">Chargement…</p>;
+}

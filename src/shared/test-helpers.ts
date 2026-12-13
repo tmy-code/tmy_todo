@@ -1,0 +1,40 @@
+import type { Aisle, Item, Shop } from './types.ts';
+import { normalize } from './text.ts';
+
+/** A complete Item for tests, with only what a test cares about overridden. */
+export function makeItem(name: string, over: Partial<Item> = {}): Item {
+  return {
+    id: over.id ?? `id-${name}`,
+    name,
+    nameKey: normalize(name),
+    brand: '',
+    quantity: '',
+    note: '',
+    aisleId: null,
+    shopIds: [],
+    thumb: null,
+    photoVersion: 0,
+    onList: false,
+    listAddedAt: null,
+    listAddedBy: null,
+    checked: false,
+    checkedAt: null,
+    checkedBy: null,
+    checkedShopId: null,
+    useCount: 0,
+    lastBoughtAt: null,
+    createdAt: 1,
+    createdBy: 'u1',
+    updatedAt: 1,
+    updatedBy: 'u1',
+    ...over,
+  };
+}
+
+export function makeAisle(id: string, defaultOrder: number, name = id): Aisle {
+  return { id, name, defaultOrder, createdAt: 1, updatedAt: 1 };
+}
+
+export function makeShop(id: string, over: Partial<Shop> = {}): Shop {
+  return { id, name: id, kind: 'store', aisleOrder: [], sortOrder: 0, archived: false, createdAt: 1, updatedAt: 1, ...over };
+}
