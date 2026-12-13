@@ -1,13 +1,12 @@
-import { App as CapacitorApp } from '@capacitor/app';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { signOut } from '../auth.ts';
 import { Field, Layout } from '../components.tsx';
 import { createAisle, renameAisle, useData } from '../data.ts';
 import { confirmAction } from '../feedback.ts';
 import { pluriel } from '../format.ts';
 import { cancelInvite, inviteEmail } from '../household.ts';
-import { isAndroidApp } from '../native.ts';
 import { Icon } from '../icons.tsx';
+import { UpdateSettings } from '../updater/UpdateSettings.tsx';
 
 /** The household (members, invitations), the aisles, and the account. */
 export function Settings({ householdId, user }: { householdId: string; user: { uid: string; email: string } }) {
@@ -15,15 +14,6 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
   const [email, setEmail] = useState('');
   const [newAisle, setNewAisle] = useState('');
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
-  const [version, setVersion] = useState('');
-
-  useEffect(() => {
-    if (!isAndroidApp) {
-      setVersion('web');
-      return;
-    }
-    void CapacitorApp.getInfo().then((info) => setVersion(info.version)).catch(() => setVersion(''));
-  }, []);
 
   const invalidEmail = email.trim() !== '' && !/^\S+@\S+\.\S+$/.test(email.trim());
 
@@ -144,7 +134,7 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
       <button type="button" className="button button-block" onClick={() => void logout()}>
         Se déconnecter
       </button>
-      {version ? <p className="version">Version {version}</p> : null}
+      <UpdateSettings />
     </Layout>
   );
 }

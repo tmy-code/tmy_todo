@@ -45,6 +45,7 @@ The phones use a sideloaded Android app (ADR 0002): Capacitor wraps the React sc
 
 - Build: `npm run build:android` (screens into `dist/android`, then `cap sync`), then `./gradlew assembleDebug` in `android/` with `JAVA_HOME` on a **JDK 21**. It needs `.env.local` and `android/app/google-services.json` to sign in; without them the build works and the app shows "Configuration Firebase absente".
 - Test on the owner's phone over USB with `adb` (no emulator). The **debug** keystore SHA-1 and SHA-256 must be registered in the Firebase Android app, like the release ones (`docs/firebase-setup.md`), or Google sign-in fails. A debug and a release build have different signatures: uninstall one before installing the other, and let the app sync first, or unsent changes are lost.
+- In-app updates (ADR 0005): the updater lives in `src/client/updater/` and `android/app/src/main/java/com/tmycode/updater/`. Debug builds never update themselves. Each release must keep the `tmy_todo-1.N.apk` and `tmy_todo-1.N.apk.sha256` assets. **PR titles are written in French**, because they become the release notes the owner reads in the app.
 - The web build (`npm run dev`) is only for development and the wide-screen check.
 
 ## NAS backup

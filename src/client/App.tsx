@@ -4,7 +4,7 @@ import { Loading, NotFound } from './components.tsx';
 import { startData, stopData, useData } from './data.ts';
 import { configMissing } from './firebase.ts';
 import { findHousehold, type HouseholdLookup } from './household.ts';
-import { useRoute } from './router.ts';
+import { navigate, useRoute } from './router.ts';
 import { HouseholdSetup } from './pages/HouseholdSetup.tsx';
 import { Home } from './pages/Home.tsx';
 import { ItemDetail } from './pages/ItemDetail.tsx';
@@ -15,6 +15,10 @@ import { ShopSettings } from './pages/ShopSettings.tsx';
 import { ShopView } from './pages/ShopView.tsx';
 import { Shops } from './pages/Shops.tsx';
 import { SignIn } from './pages/SignIn.tsx';
+import { updaterConfig } from './updater/config.ts';
+import { shouldOpenUpdateScreen } from './updater/release.ts';
+import { markPrompted, skippedVersion, useUpdater } from './updater/store.ts';
+import { UpdateScreen } from './updater/UpdateScreen.tsx';
 
 type User = NonNullable<AuthState['user']>;
 
@@ -95,8 +99,57 @@ function Shell({ user, householdId }: { user: User; householdId: string }) {
   return <Routes user={user} householdId={householdId} />;
 }
 
+/** True while the user is typing: a field has the focus, or a text field on screen (the quick-add one) has text. */
+function userIsTyping(): boolean {
+  const el = document.activeElement;
+  if (el instanceof HTMLElement) {
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || el.isContentEditable) return true;
+  }
+  return Array.from(document.querySelectorAll('main input, main textarea')).some(
+    (field) => (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.type !== 'checkbox' && field.type !== 'radio' && field.value.trim() !== '',
+  );
+}
+
+/** Opens the "Nouvelle version" screen by itself, only from the home screen and once per session (ADR 0005).
+ *  Home has a text field (quick add): it waits until nothing is focused and the field is empty, never interrupting typing. */
+function useAutoUpdatePrompt(route: string[]) {
+  const updater = useUpdater();
+  const [, setTick] = useState(0);
+  const release = updater.check.status === 'available' ? updater.check.release : null;
+  const open = shouldOpenUpdateScreen({
+    route,
+    release,
+    // A failure of an earlier session must not hide a new release.
+    downloadStatus: updater.download.status === 'failed' ? 'idle' : updater.download.status,
+    skippedVersion: skippedVersion(),
+    promptedThisSession: updater.promptedThisSession,
+    // Home has no leave guard; typing is checked below.
+    leaveGuarded: false,
+  });
+
+  // Look again when the focus leaves a field or the text changes.
+  useEffect(() => {
+    if (!open) return;
+    const again = () => setTimeout(() => setTick((n) => n + 1), 0);
+    document.addEventListener('focusout', again);
+    document.addEventListener('input', again);
+    return () => {
+      document.removeEventListener('focusout', again);
+      document.removeEventListener('input', again);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || userIsTyping()) return;
+    markPrompted(true);
+    navigate(updaterConfig.screenPath);
+  });
+}
+
 function Routes({ user, householdId }: { user: User; householdId: string }) {
-  const [a, b, c] = useRoute();
+  const route = useRoute();
+  useAutoUpdatePrompt(route);
+  const [a, b, c] = route;
   if (a === undefined) return <Home />;
   if (a === 'magasin' && b && !c) return <ShopView shopId={b} />;
   if (a === 'article' && b === 'nouveau' && !c) return <ItemForm itemId={null} />;
@@ -105,6 +158,7 @@ function Routes({ user, householdId }: { user: User; householdId: string }) {
   if (a === 'articles' && !b) return <Items />;
   if (a === 'magasins' && !b) return <Shops />;
   if (a === 'magasins' && b && !c) return <ShopSettings shopId={b} />;
+  if (a === 'reglages' && b === 'mise-a-jour' && !c) return <UpdateScreen />;
   if (a === 'reglages' && !b) return <Settings householdId={householdId} user={user} />;
   return <NotFound />;
 }

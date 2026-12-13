@@ -1,5 +1,7 @@
 # Builds the Android app (docs/adr/0002). On a pull request it only checks that the APK builds. On main it signs the APK and
-# attaches it to a GitHub Release, where Obtainium on the phones picks it up.
+# attaches it, with its .sha256 checksum, to a GitHub Release. The phones update from inside the app (docs/adr/0005); Obtainium
+# still works. The release notes are the PR titles since the previous release, written in French. Never mark a release as a
+# prerelease: the app asks GitHub for /releases/latest, which skips prereleases.
 # The Firebase settings are public client config, kept out of git and injected here: the web settings from the repo's
 # variables (VITE_FIREBASE_*), google-services.json from the secret GOOGLE_SERVICES_JSON_BASE64 (docs/firebase-setup.md).
 # The signing key comes from the repo's secrets, set once with <workspace>\infra\android\new-signing-key.ps1.
@@ -27,6 +29,8 @@ jobs:
       ANDROID_VERSION_NAME: 1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the full history, to find the previous release tag
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -89,8 +93,11 @@ jobs:
         run: |
           apk="tmy_todo-$ANDROID_VERSION_NAME.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
-          git log -1 --format=%s > notes.txt
-          gh release create "v$ANDROID_VERSION_NAME" "$apk" --target "$GITHUB_SHA" --title "tmy_todo $ANDROID_VERSION_NAME" --notes-file notes.txt
+          sha256sum "$apk" > "$apk.sha256"
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_SHA^" 2>/dev/null || true)
+          if [ -n "$prev" ]; then git log "$prev..$GITHUB_SHA" --no-merges --format='- %s' > notes.txt; fi
+          [ -s notes.txt ] || git log -1 --format='- %s' > notes.txt
+          gh release create "v$ANDROID_VERSION_NAME" "$apk" "$apk.sha256" --target "$GITHUB_SHA" --title "tmy_todo $ANDROID_VERSION_NAME" --notes-file notes.txt
 
       - name: Remove the signing key and the Firebase config
         if: always()
