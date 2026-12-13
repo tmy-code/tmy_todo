@@ -12,6 +12,8 @@ The app is in French; code uses the English names on the right. Use the French w
 | Ordre des rayons | `aisleOrder` | The order in which a given shop's aisles are walked. Set per shop. |
 | Foyer | `household` | The two people who share the list. All data belongs to a household. |
 | Coché, Acheté | `checked` | An article ticked in a shop while shopping. |
+| Urgent | `urgent` | An article to buy first: shown with a red chip, at the top of its aisle. Cleared once bought or taken off the list. |
+| À acheter avant le, échéance | `dueDate` | A date (`YYYY-MM-DD`) by which to buy the article. Overdue or within two days, it goes to the top of its aisle like an urgent one. Cleared like `urgent`. |
 | Terminer les courses | `finishShopping` | Takes the articles ticked in this shop off the list. |
 | Je suis à… | shop picker | The home screen's buttons: one per shop. |
 | Ajout rapide | quick add (`QuickAdd`) | The field at the bottom of the home screen. |

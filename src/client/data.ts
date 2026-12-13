@@ -127,7 +127,8 @@ export function startData(householdId: string, userId: string): void {
       (error) => emit({ status: 'error', error: readError(error.code) }),
     ),
     listen('items', (snap) => {
-      const items = snap.docs.map((d) => ({ ...(d.data() as Omit<Item, 'id'>), id: d.id }));
+      // Documents written before "urgent" and the due date have neither field.
+      const items = snap.docs.map((d) => ({ urgent: false, dueDate: null, ...(d.data() as Partial<Item>), id: d.id }) as Item);
       items.sort((a, b) => collator.compare(a.name, b.name));
       emit({ items });
     }),

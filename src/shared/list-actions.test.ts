@@ -30,6 +30,19 @@ describe('finishTargets', () => {
   });
 });
 
+describe('urgent and due date', () => {
+  const marked = makeItem('a', { onList: true, urgent: true, dueDate: '2030-03-10', checked: true, checkedAt: 7 });
+  it('are cleared once bought or taken off the list, and brought back by Annuler', () => {
+    expect(finishPatch(marked, 20, 'u')).toMatchObject({ urgent: false, dueDate: null });
+    expect(removeFromListPatch(20, 'u')).toMatchObject({ urgent: false, dueDate: null });
+    const back = { ...marked, ...finishPatch(marked, 20, 'u'), ...restorePatch(marked) };
+    expect(back).toMatchObject({ urgent: true, dueDate: '2030-03-10' });
+  });
+  it('start empty on a new item', () => {
+    expect(newItem('x', 1, 'u', true)).toMatchObject({ urgent: false, dueDate: null });
+  });
+});
+
 describe('finishPatch and restorePatch', () => {
   const ticked = makeItem('a', { onList: true, listAddedAt: 3, listAddedBy: 'u1', checked: true, checkedAt: 7, checkedBy: 'u2', checkedShopId: 's1', lastBoughtAt: 1, updatedAt: 8, updatedBy: 'u2' });
   it('remembers when it was bought, falling back to now', () => {

@@ -1,6 +1,6 @@
 import { homeSections, remainingByShop } from '../../shared/shop-view.ts';
 import type { Item, Shop } from '../../shared/types.ts';
-import { ItemThumb, Layout, ShopChips } from '../components.tsx';
+import { ItemThumb, Layout, PriorityChips, ShopChips } from '../components.tsx';
 import { finishShopping, removeFromList, restoreItem, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
 import { formatCount, pluriel } from '../format.ts';
@@ -66,6 +66,7 @@ export function Home() {
                     <a className="item-text" href={`#/article/${item.id}`}>
                       <span className="item-name">{item.name}</span>
                       {item.brand || item.quantity ? <span className="item-sub">{[item.brand, item.quantity].filter(Boolean).join(' · ')}</span> : null}
+                      <PriorityChips item={item} />
                       <ShopChips shopIds={item.shopIds} shops={shops} />
                       {item.checked ? (
                         <span className="chip chip-by">

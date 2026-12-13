@@ -351,6 +351,7 @@ section {
   font-size: 0.85rem;
   font-weight: 600;
   white-space: nowrap;
+  border: 1px solid transparent;
 }
 
 
@@ -972,6 +973,24 @@ h2.section-title {
 }
 
 .chip-shop {
+  color: var(--text-2);
+  background: var(--elevated);
+}
+
+.chip-urgent,
+.chip-due-late {
+  color: var(--error-text);
+  background: var(--error-bg);
+  border: 1px solid var(--error-border);
+}
+
+.chip-due-soon {
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+}
+
+.chip-due-later {
   color: var(--text-2);
   background: var(--elevated);
 }

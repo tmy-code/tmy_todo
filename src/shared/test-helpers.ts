@@ -21,6 +21,8 @@ export function makeItem(name: string, over: Partial<Item> = {}): Item {
     checkedAt: null,
     checkedBy: null,
     checkedShopId: null,
+    urgent: false,
+    dueDate: null,
     useCount: 0,
     lastBoughtAt: null,
     createdAt: 1,

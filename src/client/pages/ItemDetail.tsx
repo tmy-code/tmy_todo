@@ -3,6 +3,7 @@ import { ShopChips, Layout, NotFound } from '../components.tsx';
 import { addToList, loadPhoto, removeFromList, restoreItem, undoAddToList, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
 import { navigate } from '../router.ts';
+import { formatDueDate } from '../../shared/priority.ts';
 
 type PhotoState = { status: 'none' } | { status: 'loading' } | { status: 'ready'; src: string } | { status: 'unavailable' };
 
@@ -59,6 +60,15 @@ export function ItemDetail({ itemId }: { itemId: string }) {
         {item.brand ? <Row label="Marque" value={item.brand} /> : null}
         {item.quantity ? <Row label="Quantité" value={item.quantity} /> : null}
         {item.note ? <Row label="Note" value={item.note} /> : null}
+        {item.urgent ? (
+          <div className="spec-row">
+            <dt>Priorité</dt>
+            <dd>
+              <span className="chip chip-urgent">Urgent</span>
+            </dd>
+          </div>
+        ) : null}
+        {item.dueDate ? <Row label="À acheter avant le" value={formatDueDate(item.dueDate)} /> : null}
         <Row label="Rayon" value={aisle?.name ?? 'Non choisi'} />
         <div className="spec-row">
           <dt>Magasins</dt>

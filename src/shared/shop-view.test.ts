@@ -22,6 +22,20 @@ describe('availableIn', () => {
   });
 });
 
+describe('shopSections priority', () => {
+  it('puts urgent and overdue rows first in their aisle, then by name', () => {
+    const shop = makeShop('s1');
+    const rows = [
+      makeItem('Abricots', { id: 'a', onList: true, aisleId: 'fruit' }),
+      makeItem('Bananes', { id: 'b', onList: true, aisleId: 'fruit', dueDate: '2000-01-01' }),
+      makeItem('Cerises', { id: 'c', onList: true, aisleId: 'fruit', urgent: true }),
+      makeItem('Dattes', { id: 'd', onList: true, aisleId: 'fruit', urgent: true, checked: true, checkedAt: 1 }),
+    ];
+    const { sections } = shopSections(rows, shop, aisles);
+    expect(sections[0]?.rows.map((r) => r.id)).toEqual(['c', 'b', 'a', 'd']);
+  });
+});
+
 describe('shopSections', () => {
   const shop = makeShop('s1', { aisleOrder: ['dry', 'fruit', 'dairy'] });
   const items = [

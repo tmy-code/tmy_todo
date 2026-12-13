@@ -16,6 +16,7 @@ Rules of thumb:
 - The shopping list state is stored on the item document, so one listener drives the list, the shop views and the item memory. Ticking an item in one shop greys it in every shop view.
 - `photoVersion` on the item is 0 when there is no photo and otherwise only ever goes up; it is always above the previous value (the client uses the larger of "previous + 1" and the current time in seconds), so a photo cached on a phone can never look current by accident.
 - An item with no shop (`shopIds` empty) is available in every shop.
+- `urgent` (boolean) and `dueDate` (local date `YYYY-MM-DD` or null) belong to the item's current time on the list: "Terminer les courses" and removing it from the list clear them, Annuler restores them. Documents written before they existed have neither field; the client reads them as `false` and `null`.
 - Joining a household: the household document lists `invitedEmails`; the invited person, signed in with that verified email, appends their uid to `memberUids` and removes their own email in one transaction. Nothing else is allowed (see the rules tests).
 
 ## Expected quota use

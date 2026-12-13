@@ -5,6 +5,8 @@ import { normalize } from './text.ts';
 export type Patch = Partial<Omit<Item, 'id' | 'useCount'>>;
 
 const UNCHECKED = { checked: false, checkedAt: null, checkedBy: null, checkedShopId: null } as const;
+/** "Urgent" and the due date belong to one time on the list: cleared once bought or taken off. */
+const NO_PRIORITY = { urgent: false, dueDate: null } as const;
 
 /** Puts an item on the shopping list, freshly unticked. */
 export function addToListPatch(now: number, uid: string): Patch {
@@ -13,7 +15,7 @@ export function addToListPatch(now: number, uid: string): Patch {
 
 /** Takes an item off the list without buying it. */
 export function removeFromListPatch(now: number, uid: string): Patch {
-  return { onList: false, ...UNCHECKED, updatedAt: now, updatedBy: uid };
+  return { onList: false, ...UNCHECKED, ...NO_PRIORITY, updatedAt: now, updatedBy: uid };
 }
 
 /** Ticks or unticks an item, remembering in which shop. */
@@ -29,7 +31,7 @@ export function finishTargets(items: Item[], shopId: string | null): Item[] {
 
 /** Takes a bought item off the list and remembers when it was bought. */
 export function finishPatch(item: Item, now: number, uid: string): Patch {
-  return { onList: false, ...UNCHECKED, lastBoughtAt: item.checkedAt ?? now, updatedAt: now, updatedBy: uid };
+  return { onList: false, ...UNCHECKED, ...NO_PRIORITY, lastBoughtAt: item.checkedAt ?? now, updatedAt: now, updatedBy: uid };
 }
 
 /** The list fields exactly as they were, to undo a removal or a "Terminer les courses". */
@@ -42,6 +44,8 @@ export function restorePatch(item: Item): Patch {
     checkedAt: item.checkedAt,
     checkedBy: item.checkedBy,
     checkedShopId: item.checkedShopId,
+    urgent: item.urgent,
+    dueDate: item.dueDate,
     lastBoughtAt: item.lastBoughtAt,
     updatedAt: item.updatedAt,
     updatedBy: item.updatedBy,
@@ -68,6 +72,8 @@ export function newItem(name: string, now: number, uid: string, onList: boolean)
     checkedAt: null,
     checkedBy: null,
     checkedShopId: null,
+    urgent: false,
+    dueDate: null,
     useCount: onList ? 1 : 0,
     lastBoughtAt: null,
     createdAt: now,

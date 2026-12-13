@@ -1,4 +1,5 @@
 import type { Aisle, Item, Shop } from './types.ts';
+import { comparePriority, todayKey } from './priority.ts';
 import { collator } from './text.ts';
 
 export interface ShopSection {
@@ -27,9 +28,9 @@ export function availableIn(item: Item, shopId: string): boolean {
   return item.shopIds.length === 0 || item.shopIds.includes(shopId);
 }
 
-/** Unchecked rows first (by name), then the checked ones in the order they were ticked. */
-function sortRows(rows: Item[]): Item[] {
-  const open = rows.filter((r) => !r.checked).sort((a, b) => collator.compare(a.name, b.name));
+/** Unchecked rows first (urgent and due soon on top, then by name), then the checked ones in the order they were ticked. */
+function sortRows(rows: Item[], today = todayKey()): Item[] {
+  const open = rows.filter((r) => !r.checked).sort((a, b) => comparePriority(a, b, today) || collator.compare(a.name, b.name));
   const done = rows.filter((r) => r.checked).sort((a, b) => (a.checkedAt ?? 0) - (b.checkedAt ?? 0));
   return [...open, ...done];
 }
