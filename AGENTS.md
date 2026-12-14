@@ -17,6 +17,7 @@ A shared shopping list and tasks for a household of two, on two Android phones (
 
 - `npm run typecheck` (app and tests; must be clean) and `npm run typecheck:backup` (the NAS exporter; needs `npm ci --prefix backup` first).
 - `npm test` (unit tests, about 2 s), `npm run test:rules` (security rules on the emulator).
+- `npm run phone -- <command>`: drives _todo on the phone over adb by what is on screen (`screen`, `tap`, `toggle`, `fill`, `wait`, `shot`, `airplane`...; list at the top of `scripts/phone.mjs`). Works on the installed release app and stops if another app is in front. Use it to test on the phone, and check the agenda with the Google Calendar connector.
 - `npm run deploy:rules`: owner step, before merging a rules change. Works from a worktree: it uses the main checkout's `.firebaserc`.
 
 ## Language and tone

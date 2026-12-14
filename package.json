@@ -15,7 +15,8 @@
     "typecheck:backup": "tsc --noEmit -p backup",
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore --project demo-tmy-todo \"vitest run --config vitest.rules.config.ts\"",
-    "deploy:rules": "node scripts/deploy-rules.mjs"
+    "deploy:rules": "node scripts/deploy-rules.mjs",
+    "phone": "node scripts/phone.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "8.7.0",
