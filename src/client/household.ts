@@ -111,3 +111,8 @@ export function addOtherPerson(hid: string, name: string): void {
 export function removeOtherPerson(hid: string, id: string): void {
   updateDoc(doc(db, 'households', hid), { [`otherNames.${id}`]: deleteField() }).catch(reportWriteError);
 }
+
+/** Changes how a member's first name is shown on both phones (it starts from their Google account). */
+export function renameMember(hid: string, uid: string, name: string): void {
+  updateDoc(doc(db, 'households', hid), { [`memberNames.${uid}`]: name.trim() }).catch(reportWriteError);
+}
