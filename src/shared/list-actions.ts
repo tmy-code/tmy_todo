@@ -74,6 +74,7 @@ export function newItem(name: string, now: number, uid: string, onList: boolean)
     checkedShopId: null,
     urgent: false,
     dueDate: null,
+    forWhom: null,
     useCount: onList ? 1 : 0,
     lastBoughtAt: null,
     createdAt: now,

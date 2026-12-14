@@ -1,5 +1,5 @@
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -73,6 +73,23 @@ describe('a member', () => {
     const db = alice();
     await assertSucceeds(updateDoc(doc(db, 'households/h1'), { name: 'Chez nous' }));
     await assertSucceeds(updateDoc(doc(db, 'households/h1'), { invitedEmails: arrayUnion('sandra@example.com') }));
+  });
+
+  it('can add and remove people without an account, at most ten', async () => {
+    const db = alice();
+    await assertSucceeds(updateDoc(doc(db, 'households/h1'), { 'otherNames.p1': 'Léo' }));
+    await assertSucceeds(updateDoc(doc(db, 'households/h1'), { 'otherNames.p1': deleteField() }));
+    const eleven = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`p${i}`, 'Léo']));
+    await assertFails(updateDoc(doc(db, 'households/h1'), { otherNames: eleven }));
+    await assertFails(updateDoc(doc(db, 'households/h1'), { otherNames: 'Léo' }));
+  });
+
+  it('marks an article for someone, or for everyone', async () => {
+    const db = alice();
+    await assertSucceeds(updateDoc(doc(db, 'households/h1/items/i1'), { forWhom: 'p1' }));
+    await assertSucceeds(updateDoc(doc(db, 'households/h1/items/i1'), { forWhom: null }));
+    await assertFails(updateDoc(doc(db, 'households/h1/items/i1'), { forWhom: 3 }));
+    await assertFails(updateDoc(doc(db, 'households/h1/items/i1'), { forWhom: 'x'.repeat(129) }));
   });
 
   it('cannot change the member list, nor invite more than five people', async () => {

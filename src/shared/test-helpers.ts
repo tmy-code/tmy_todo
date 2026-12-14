@@ -23,6 +23,7 @@ export function makeItem(name: string, over: Partial<Item> = {}): Item {
     checkedShopId: null,
     urgent: false,
     dueDate: null,
+    forWhom: null,
     useCount: 0,
     lastBoughtAt: null,
     createdAt: 1,

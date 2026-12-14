@@ -1046,6 +1046,13 @@ h2.section-title {
   background: var(--success-bg);
 }
 
+/* "Pour qui": easy to spot in the shop, distinct from the grey shop chips. */
+.chip-for {
+  color: var(--info-text);
+  background: var(--info-bg);
+  border: 1px solid var(--info-border);
+}
+
 /* A choice among several: outlined and ticked when chosen, so the state never rests on colour alone. */
 .choice-chips {
   display: flex;

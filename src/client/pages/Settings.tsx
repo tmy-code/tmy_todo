@@ -4,7 +4,8 @@ import { Field, Layout } from '../components.tsx';
 import { createAisle, renameAisle, useData } from '../data.ts';
 import { confirmAction } from '../feedback.ts';
 import { pluriel } from '../format.ts';
-import { cancelInvite, inviteEmail } from '../household.ts';
+import { addOtherPerson, cancelInvite, inviteEmail, removeOtherPerson } from '../household.ts';
+import { collator } from '../../shared/text.ts';
 import { Icon } from '../icons.tsx';
 import { UpdateSettings } from '../updater/UpdateSettings.tsx';
 
@@ -13,6 +14,7 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
   const { household, aisles, sync } = useData();
   const [email, setEmail] = useState('');
   const [newAisle, setNewAisle] = useState('');
+  const [newPerson, setNewPerson] = useState('');
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
 
   const invalidEmail = email.trim() !== '' && !/^\S+@\S+\.\S+$/.test(email.trim());
@@ -21,6 +23,19 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
     if (email.trim() === '' || invalidEmail) return;
     inviteEmail(householdId, email);
     setEmail('');
+  }
+
+  const others = Object.entries(household?.otherNames ?? {}).sort((a, b) => collator.compare(a[1], b[1]));
+
+  const taken = new Set(
+    [...Object.values(household?.memberNames ?? {}), ...others.map(([, name]) => name)].map((n) => n.trim().toLocaleLowerCase('fr-FR')),
+  );
+  const personError = taken.has(newPerson.trim().toLocaleLowerCase('fr-FR')) ? 'Ce prénom est déjà dans le foyer.' : null;
+  const full = others.length >= 10;
+
+  async function removePerson(id: string, name: string) {
+    const ok = await confirmAction(`Retirer ${name} ? Ses articles seront pour tout le monde.`, { confirm: 'Retirer', cancel: 'Annuler', danger: true });
+    if (ok) removeOtherPerson(householdId, id);
   }
 
   async function logout() {
@@ -75,6 +90,40 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
         </Field>
         <button type="submit" className="button button-primary" disabled={email.trim() === '' || invalidEmail}>
           Inviter
+        </button>
+      </form>
+
+      <h3 className="group-title">Autres personnes</h3>
+      {others.length > 0 ? (
+        <ul className="members">
+          {others.map(([id, name]) => (
+            <li key={id}>
+              <Icon name="user" /> <span className="item-text">{name}</span>
+              <button type="button" className="icon-button icon-button-small" aria-label={`Retirer ${name}`} onClick={() => void removePerson(id, name)}>
+                <Icon name="close" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <form
+        className="inline-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (newPerson.trim() === '' || personError || full) return;
+          addOtherPerson(householdId, newPerson);
+          setNewPerson('');
+        }}
+      >
+        <Field
+          label="Ajouter une personne sans compte"
+          error={personError}
+          hint={full ? '10 personnes au maximum : retires-en une pour en ajouter une autre.' : 'Un enfant, par exemple : tu pourras lui destiner des articles.'}
+        >
+          <input value={newPerson} onChange={(e) => setNewPerson(e.target.value)} autoComplete="off" maxLength={40} />
+        </Field>
+        <button type="submit" className="button" disabled={newPerson.trim() === '' || personError !== null || full}>
+          Ajouter
         </button>
       </form>
 
