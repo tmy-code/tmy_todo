@@ -81,7 +81,8 @@ export const UI = {
   later: 'Plus tard',
   skip: 'Ne plus me proposer cette version',
   skipHint: 'Tu pourras toujours la retrouver dans Réglages.',
-  download: 'Télécharger',
+  /** One tap: download, check, then install. */
+  download: 'Mettre à jour',
   install: 'Installer',
   notesTitle: 'Nouveautés',
   noNotes: 'Pas de détails pour cette version.',
