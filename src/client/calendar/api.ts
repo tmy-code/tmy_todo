@@ -80,7 +80,13 @@ export function createCalendarApi(fetchFn: typeof fetch = (...args) => fetch(...
 
   /** A patch only changes what it carries: send empty values to clear a place or a colour that was removed. */
   function patchBody(body: EventBody) {
-    return { ...body, location: body.location ?? null };
+    return { ...body, location: body.location ?? null, start: patchTime(body.start), end: patchTime(body.end) };
+  }
+
+  /** Google merges a patched start or end with the old one: clear the other kind, or a timed event turned all-day (or back)
+   * would carry both `date` and `dateTime` and be refused. */
+  function patchTime(time: EventBody['start']) {
+    return 'date' in time ? { date: time.date, dateTime: null, timeZone: null } : { ...time, date: null };
   }
 
   async function patch(token: string, ref: CalendarEventRef, body: EventBody): Promise<void> {

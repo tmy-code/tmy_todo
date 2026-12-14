@@ -59,6 +59,15 @@ describe('upsertEvent', () => {
     expect('reminders' in calls[1]!.body!).toBe(false);
   });
 
+  it('a patch clears the other kind of start and end, so a timed event can turn all-day and back', async () => {
+    const allDay = eventBody(makeTask('A', { id: 't1', slot: { date: '2026-12-20', time: null, durationMin: 60 } }), 'Europe/Paris');
+    const { calls, api } = fake(200, 200);
+    await api.upsertEvent('tok', ref, allDay, true);
+    await api.upsertEvent('tok', ref, body, true);
+    expect(calls[0]!.body).toMatchObject({ start: { date: '2026-12-20', dateTime: null, timeZone: null }, end: { date: '2026-12-21', dateTime: null, timeZone: null } });
+    expect(calls[1]!.body).toMatchObject({ start: { dateTime: '2026-12-20T10:00:00', timeZone: 'Europe/Paris', date: null } });
+  });
+
   it('patches first when the event is known, and falls back to insert on 404', async () => {
     const { calls, api } = fake(404, 200);
     await api.upsertEvent('tok', ref, body, true);
