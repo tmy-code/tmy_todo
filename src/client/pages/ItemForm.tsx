@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { todayKey } from '../../shared/priority.ts';
 import type { ItemFields, ShopKind } from '../../shared/types.ts';
 import { ChoiceChips, confirmDelete, Field, FormError, ItemThumb, Layout, NotFound } from '../components.tsx';
-import { createShop, deleteItem, saveItem, useData, type PhotoChange } from '../data.ts';
+import { addToList, createShop, deleteItem, loadPhoto, removeFromList, restoreItem, saveItem, undoAddToList, useData, type PhotoChange } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { setLeaveGuard, pickPhoto } from '../native.ts';
 import { Icon } from '../icons.tsx';
 import { compressPhoto } from '../photo.ts';
-import { goBack, navigate } from '../router.ts';
+import { goBack } from '../router.ts';
+
+type SavedPhoto = { status: 'none' } | { status: 'loading' } | { status: 'ready'; src: string } | { status: 'unavailable' };
 
 const EMPTY: ItemFields = { name: '', brand: '', quantity: '', note: '', aisleId: null, shopIds: [], urgent: false, dueDate: null };
 
-/** Creates an article (`itemId` null) or edits one. */
+/** Creates an article (`itemId` null) or edits one: tapping an article anywhere opens this form. */
 export function ItemForm({ itemId }: { itemId: string | null }) {
   const { items, shops, aisles } = useData();
   const item = itemId ? items.find((i) => i.id === itemId) : undefined;
@@ -28,6 +30,19 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
   const saved = useRef(false);
   // The values the form started from: an item that changes on the other phone while this is open does not reset typing.
   const start = useRef(initial);
+  const savedPhoto = useSavedPhoto(itemId, item?.photoVersion ?? 0);
+
+  // Taking the article off the list clears "Urgent" and the date (and undo puts them back): follow that unless they were changed here,
+  // or Enregistrer would write the old values back.
+  const liveUrgent = item?.urgent;
+  const liveDue = item?.dueDate;
+  useEffect(() => {
+    if (liveUrgent === undefined || liveDue === undefined) return;
+    const was = start.current;
+    if (liveUrgent === was.urgent && liveDue === was.dueDate) return;
+    setFields((f) => ({ ...f, urgent: f.urgent === was.urgent ? liveUrgent : f.urgent, dueDate: f.dueDate === was.dueDate ? liveDue : f.dueDate }));
+    start.current = { ...was, urgent: liveUrgent, dueDate: liveDue };
+  }, [liveUrgent, liveDue]);
 
   const dirty =
     !saved.current &&
@@ -51,7 +66,8 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
     return () => setLeaveGuard(null);
   }, [dirty]);
 
-  if (itemId && !item) return <NotFound />;
+  // Just deleted here: the live list drops it before the screen is left.
+  if (itemId && !item) return saved.current ? null : <NotFound />;
 
   const set = <K extends keyof ItemFields>(key: K, value: ItemFields[K]) => setFields((f) => ({ ...f, [key]: value }));
   const shownThumb = photo?.kind === 'set' ? photo.thumb : photo?.kind === 'remove' ? null : (item?.thumb ?? null);
@@ -90,9 +106,22 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
     }
     saved.current = true;
     setLeaveGuard(null);
-    const id = saveItem(itemId, fields, photo);
-    if (itemId) goBack(`/article/${id}`);
-    else navigate(`/article/${id}`, { replace: true });
+    saveItem(itemId, fields, photo);
+    goBack(item?.onList ? '/' : '/articles');
+  }
+
+  /** Writes at once, apart from the form: the list is not one of the fields being edited. */
+  function toggleList() {
+    if (!item) return;
+    if (item.onList) {
+      const before = item;
+      removeFromList(item.id);
+      showToast(`${item.name} retiré de la liste`, { label: 'Annuler', run: () => restoreItem(before) });
+    } else {
+      addToList(item.id);
+      const id = item.id;
+      showToast(`${item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(id) });
+    }
   }
 
   async function remove() {
@@ -102,7 +131,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
     setLeaveGuard(null);
     deleteItem(itemId);
     showToast('Article supprimé');
-    navigate('/articles', { replace: true });
+    goBack('/articles');
   }
 
   const today = new Date();
@@ -113,7 +142,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
   const shopOptions = shops.filter((s) => !s.archived || fields.shopIds.includes(s.id)).map((s) => ({ value: s.id, label: s.name }));
 
   return (
-    <Layout title={itemId ? "Modifier l’article" : 'Nouvel article'} back={itemId ? `/article/${itemId}` : '/articles'} entry>
+    <Layout title={itemId ? "Modifier l’article" : 'Nouvel article'} back={item?.onList ? '/' : '/articles'} entry>
       <form
         className="form"
         onSubmit={(e) => {
@@ -122,6 +151,14 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
         }}
       >
         <FormError error={error} />
+        {item ? (
+          <div className="list-status">
+            <span className={`chip ${item.onList ? 'chip-ok' : 'chip-neutral'}`}>{item.onList ? 'Dans la liste' : 'Pas dans la liste'}</span>
+            <button type="button" className="button button-small" onClick={toggleList}>
+              {item.onList ? 'Retirer de la liste' : 'Ajouter à la liste'}
+            </button>
+          </div>
+        ) : null}
         <Field label="Nom" error={nameError}>
           <input
             value={fields.name}
@@ -137,7 +174,15 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
 
         <div className="field">
           <span className="field-label">Photo</span>
-          {shownThumb ? (
+          {photo === undefined && savedPhoto.status === 'ready' ? <img className="photo-large" src={savedPhoto.src} alt={`Photo de ${fields.name || item?.name}`} /> : null}
+          {photo === undefined && savedPhoto.status === 'loading' ? <p className="photo-state">Chargement de la photo…</p> : null}
+          {photo === undefined && savedPhoto.status === 'unavailable' ? (
+            <>
+              {item?.thumb ? <img className="photo-large" src={item.thumb} alt={`Photo de ${fields.name || item.name}`} /> : null}
+              <p className="photo-state">Photo disponible une fois en ligne</p>
+            </>
+          ) : null}
+          {shownThumb && (photo !== undefined || savedPhoto.status === 'none') ? (
             <div className="item-line">
               <ItemThumb item={{ thumb: shownThumb }} />
               <span className="muted">{photo?.kind === 'set' ? 'Nouvelle photo prête' : 'Photo enregistrée'}</span>
@@ -275,4 +320,24 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
       </form>
     </Layout>
   );
+}
+
+/** The full-size photo of a saved article, read on demand (cache first). */
+function useSavedPhoto(itemId: string | null, version: number): SavedPhoto {
+  const [photo, setPhoto] = useState<SavedPhoto>({ status: itemId && version > 0 ? 'loading' : 'none' });
+  useEffect(() => {
+    if (!itemId || version === 0) {
+      setPhoto({ status: 'none' });
+      return;
+    }
+    let alive = true;
+    setPhoto({ status: 'loading' });
+    void loadPhoto(itemId, version).then((src) => {
+      if (alive) setPhoto(src ? { status: 'ready', src } : { status: 'unavailable' });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [itemId, version]);
+  return photo;
 }

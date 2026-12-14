@@ -53,7 +53,7 @@ export function ShopView({ shopId }: { shopId: string }) {
                       {item.note ? <span className="item-note">{item.note}</span> : null}
                     </span>
                   </button>
-                  <a className="icon-button" href={`#/article/${item.id}`} aria-label={`Voir ${item.name}`}>
+                  <a className="icon-button" href={`#/article/${item.id}`} aria-label={`Modifier ${item.name}`}>
                     <Icon name="chevron" />
                   </a>
                 </li>

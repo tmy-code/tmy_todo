@@ -4,6 +4,10 @@ import type { Item } from '../../shared/types.ts';
 import { addToList, createItemOnList, deleteItem, undoAddToList } from '../data.ts';
 import { ItemThumb } from '../components.tsx';
 import { showToast } from '../feedback.ts';
+import { navigate } from '../router.ts';
+
+/** The toast's second button: open the new line's form to add a brand, a quantity or a photo. */
+const refine = (id: string) => ({ label: 'Préciser', run: () => navigate(`/article/${id}`) });
 
 /** How far the on-screen keyboard covers the page, when the WebView does not shrink for it. */
 export function useKeyboardOffset(): number {
@@ -63,7 +67,7 @@ export function QuickAdd({ items }: { items: Item[] }) {
       showToast(`${item.name} est déjà dans la liste`);
     } else {
       addToList(item.id);
-      showToast(`${item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(item.id) });
+      showToast(`${item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(item.id) }, refine(item.id));
     }
     done();
   }
@@ -71,7 +75,7 @@ export function QuickAdd({ items }: { items: Item[] }) {
   function addNew() {
     const name = typed;
     const id = createItemOnList(name);
-    showToast(`${name} ajouté`, { label: 'Annuler', run: () => deleteItem(id) });
+    showToast(`${name} ajouté`, { label: 'Annuler', run: () => deleteItem(id) }, refine(id));
     done();
   }
 
