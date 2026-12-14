@@ -75,6 +75,10 @@ describe('a member', () => {
     await assertSucceeds(updateDoc(doc(db, 'households/h1'), { invitedEmails: arrayUnion('sandra@example.com') }));
   });
 
+  it('can change the first name of a member', async () => {
+    await assertSucceeds(updateDoc(doc(alice(), 'households/h1'), { 'memberNames.alice': 'Ali' }));
+  });
+
   it('can add and remove people without an account, at most ten', async () => {
     const db = alice();
     await assertSucceeds(updateDoc(doc(db, 'households/h1'), { 'otherNames.p1': 'Léo' }));

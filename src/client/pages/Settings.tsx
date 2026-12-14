@@ -4,7 +4,7 @@ import { Field, Layout } from '../components.tsx';
 import { createAisle, renameAisle, useData } from '../data.ts';
 import { confirmAction } from '../feedback.ts';
 import { pluriel } from '../format.ts';
-import { addOtherPerson, cancelInvite, inviteEmail, removeOtherPerson } from '../household.ts';
+import { addOtherPerson, cancelInvite, inviteEmail, removeOtherPerson, renameMember } from '../household.ts';
 import { collator } from '../../shared/text.ts';
 import { Icon } from '../icons.tsx';
 import { UpdateSettings } from '../updater/UpdateSettings.tsx';
@@ -15,6 +15,7 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
   const [email, setEmail] = useState('');
   const [newAisle, setNewAisle] = useState('');
   const [newPerson, setNewPerson] = useState('');
+  const [renaming, setRenaming] = useState<{ uid: string; name: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
 
   const invalidEmail = email.trim() !== '' && !/^\S+@\S+\.\S+$/.test(email.trim());
@@ -57,8 +58,41 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
         {household
           ? household.memberUids.map((uid) => (
               <li key={uid}>
-                <Icon name="user" /> {household.memberNames[uid] ?? 'Membre'}
-                {uid === user.uid ? <span className="muted"> (toi)</span> : null}
+                {renaming?.uid === uid ? (
+                  <form
+                    className="item-line"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (renaming.name.trim() !== '') renameMember(householdId, uid, renaming.name);
+                      setRenaming(null);
+                    }}
+                  >
+                    <Field label="Prénom">
+                      <input value={renaming.name} onChange={(e) => setRenaming({ uid, name: e.target.value })} autoFocus autoComplete="off" autoCapitalize="words" maxLength={40} />
+                    </Field>
+                    <button type="button" className="button button-small" onClick={() => setRenaming(null)}>
+                      Annuler
+                    </button>
+                    <button type="submit" className="button button-small button-primary" disabled={renaming.name.trim() === ''}>
+                      Enregistrer
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <Icon name="user" /> <span className="item-text">
+                      {household.memberNames[uid] ?? 'Membre'}
+                      {uid === user.uid ? <span className="muted"> (toi)</span> : null}
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-button icon-button-small"
+                      aria-label={`Modifier le prénom de ${household.memberNames[uid] ?? 'ce membre'}`}
+                      onClick={() => setRenaming({ uid, name: household.memberNames[uid] ?? '' })}
+                    >
+                      <Icon name="pencil" />
+                    </button>
+                  </>
+                )}
               </li>
             ))
           : null}
