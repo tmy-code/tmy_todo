@@ -20,7 +20,7 @@ function ShopGrid({ shops, left }: { shops: Shop[]; left: Record<string, number>
       {shops.map((shop) => (
         <li key={shop.id}>
           <button type="button" className="button button-block shop-button" onClick={() => navigate(`/magasin/${shop.id}`)}>
-            <span>{shop.name}</span>
+            <span title={shop.name}>{shop.name}</span>
             <span className="shop-count">{formatCount(left[shop.id] ?? 0, 'article', 'articles')}</span>
           </button>
         </li>
