@@ -1,10 +1,17 @@
 import { useSyncExternalStore } from 'react';
 
-/** A short message after an action ("Service saved"), optionally with a way to take it back. */
+/** A button in a toast. */
+export interface ToastButton {
+  label: string;
+  run: () => Promise<void> | void;
+}
+
+/** A short message after an action ("Service saved"), optionally with a way to take it back and one more thing to do. */
 export interface Toast {
   id: number;
   text: string;
-  undo?: { label: string; run: () => Promise<void> | void };
+  undo?: ToastButton;
+  action?: ToastButton;
 }
 
 /** A question asked before a destructive action, answered in the app's own dialog. */
@@ -44,9 +51,9 @@ export function useFeedback(): FeedbackState {
   );
 }
 
-export function showToast(text: string, undo?: Toast['undo']): void {
+export function showToast(text: string, undo?: ToastButton, action?: ToastButton): void {
   clearTimeout(timer);
-  update({ toast: { id: nextId++, text, undo } });
+  update({ toast: { id: nextId++, text, undo, action } });
   timer = setTimeout(dismissToast, TOAST_MS);
 }
 

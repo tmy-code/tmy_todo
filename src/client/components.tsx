@@ -128,11 +128,10 @@ function SyncBadge() {
   if (sync.tone === 'offline') label = waiting > 0 ? `Hors ligne · ${waiting} en attente` : 'Hors ligne';
   else if (sync.tone === 'syncing') label = 'Synchronisation…';
   else label = 'Synchronisé';
-  // When all is well only a small tick shows, so the page title keeps the room; problems are spelled out.
+  // Always spelled out: a lone tick did not say what it meant.
   return (
-    <span className={`sync sync-${sync.tone}`} role="status" title={label} aria-label={label}>
-      <Icon name={sync.tone === 'synced' ? 'check' : sync.tone === 'offline' ? 'cloudOff' : 'sync'} />
-      <span className="sync-label">{label}</span>
+    <span className={`sync sync-${sync.tone}`} role="status">
+      {label}
     </span>
   );
 }
@@ -156,20 +155,22 @@ function ToastHost() {
   return (
     <div className="toast-host" role="status" aria-live="polite">
       {toast ? (
-        <div className="toast" key={toast.id}>
+        <div className={`toast${toast.undo && toast.action ? ' toast-two' : ''}`} key={toast.id}>
           <span>{toast.text}</span>
-          {toast.undo ? (
-            <button
-              type="button"
-              onClick={() => {
-                const undo = toast.undo!;
-                dismissToast();
-                void undo.run();
-              }}
-            >
-              {toast.undo.label}
-            </button>
-          ) : null}
+          {[toast.undo, toast.action].map((button) =>
+            button ? (
+              <button
+                key={button.label}
+                type="button"
+                onClick={() => {
+                  dismissToast();
+                  void button.run();
+                }}
+              >
+                {button.label}
+              </button>
+            ) : null,
+          )}
           <button type="button" className="toast-close" onClick={dismissToast} aria-label="Fermer le message">
             ×
           </button>

@@ -4,13 +4,13 @@ import { slotEquals } from '../../shared/task-actions.ts';
 import { visibleTasks } from '../../shared/task-view.ts';
 import type { Task, TaskFields } from '../../shared/types.ts';
 import { ChoiceChips, Field, FormError, Layout, NotFound } from '../components.tsx';
-import { useData } from '../data.ts';
-import { confirmAction } from '../feedback.ts';
+import { useData, writeContext } from '../data.ts';
+import { confirmAction, showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
 import { setLeaveGuard } from '../native.ts';
 import { goBack, navigate } from '../router.ts';
-import { createTask, saveTask } from '../task-data.ts';
-import { useToday } from './Tasks.tsx';
+import { claimTask, createTask, deleteTask, saveTask } from '../task-data.ts';
+import { claimLabel, useToday } from './Tasks.tsx';
 
 const EMPTY: TaskFields = { title: '', place: '', note: '', slot: null, dueDate: null };
 const DURATIONS = [
@@ -30,10 +30,12 @@ export function TaskForm({ taskId }: { taskId: string | null }) {
     if (tasksError) return <Layout title="Modifier la tâche" back="/taches" entry><FormError error={tasksError} /></Layout>;
     return <NotFound task />;
   }
-  return <TaskEditor before={before} missing={!!before && !task && !tasksError} tasksError={tasksError} />;
+  return <TaskEditor before={before} current={task} missing={!!before && !task && !tasksError} tasksError={tasksError} />;
 }
 
-function TaskEditor({ before, missing, tasksError }: { before?: Task; missing: boolean; tasksError: string | null }) {
+/** Creates a task, or edits one: tapping a task in the list opens this form. `current` is its live copy, for the immediate actions. */
+function TaskEditor({ before, current, missing, tasksError }: { before?: Task; current?: Task; missing: boolean; tasksError: string | null }) {
+  const { household } = useData();
   const taskId = before?.id;
   const initial = before ?? EMPTY;
   const [fields, setFields] = useState<TaskFields>(initial);
@@ -41,7 +43,9 @@ function TaskEditor({ before, missing, tasksError }: { before?: Task; missing: b
   const [claim, setClaim] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = useRef<HTMLInputElement>(null);
+  const deleted = useRef(false);
   const today = useToday();
+  const { uid } = writeContext();
   const { slot } = fields;
   const dirty = claim || fields.title !== initial.title || fields.note !== initial.note || fields.place !== initial.place
     || fields.dueDate !== initial.dueDate || !slotEquals(slot, initial.slot);
@@ -52,6 +56,8 @@ function TaskEditor({ before, missing, tasksError }: { before?: Task; missing: b
     return () => setLeaveGuard(null);
   }, [dirty]);
 
+  // Just deleted here: the live list drops it before the screen is left.
+  if (deleted.current) return null;
   if (missing && !dirty) return <NotFound task />;
 
   function setDate(date: string) {
@@ -69,21 +75,41 @@ function TaskEditor({ before, missing, tasksError }: { before?: Task; missing: b
     setLeaveGuard(null);
     if (before && !missing) {
       saveTask(before, fields);
-      goBack(`/tache/${before.id}`);
+      goBack('/taches');
     } else {
       createTask(fields, claim);
       navigate('/taches', { replace: true });
     }
   }
 
+  /** Immediate, with an undo toast: whatever was typed goes with the task. */
+  function remove(task: Task) {
+    deleted.current = true;
+    setLeaveGuard(null);
+    const { undo } = deleteTask(task);
+    showToast('Tâche supprimée', { label: 'Annuler', run: undo });
+    goBack('/taches');
+  }
+
   return (
-    <Layout title={taskId ? 'Modifier la tâche' : 'Nouvelle tâche'} back={taskId && !missing ? `/tache/${taskId}` : '/taches'} entry>
+    <Layout title={taskId ? 'Modifier la tâche' : 'Nouvelle tâche'} back="/taches" entry>
       <form className="form task-form" onSubmit={save}>
         <FormError error={tasksError} />
         {missing ? (
           <p className="banner banner-warn" role="alert">
             Cette tâche a été supprimée pendant ta saisie. Tu peux enregistrer tes modifications dans une nouvelle tâche.
           </p>
+        ) : null}
+        {current && !missing ? (
+          <div className="field">
+            <h2 className="field-label">Qui</h2>
+            <div className="list-status">
+              <span>{claimLabel(current, uid, household?.memberNames ?? {})}</span>
+              <button type="button" className="button button-small" onClick={() => claimTask(current.id, current.claimedBy !== uid)}>
+                {current.claimedBy === uid ? 'Je ne m’en occupe plus' : 'Je m’en occupe'}
+              </button>
+            </div>
+          </div>
         ) : null}
         <Field label="Titre" error={error}>
           <input
@@ -169,6 +195,13 @@ function TaskEditor({ before, missing, tasksError }: { before?: Task; missing: b
             {missing ? 'Enregistrer comme nouvelle tâche' : 'Enregistrer'}
           </button>
         </div>
+        {current && !missing ? (
+          <div className="danger-zone">
+            <button type="button" className="button button-danger button-block" onClick={() => remove(current)}>
+              Supprimer la tâche
+            </button>
+          </div>
+        ) : null}
       </form>
     </Layout>
   );
