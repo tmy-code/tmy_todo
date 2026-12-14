@@ -3,7 +3,7 @@ import { useAuth } from '../auth.ts';
 import { useData } from '../data.ts';
 import { calendarErrorText } from './texts.ts';
 import { CalendarAuthError, connectCalendar, useCalendarAuth } from './auth.ts';
-import { usePrimaryAsPersonal } from './CalendarSettings.tsx';
+import { choosePrimaryAsPersonal } from './CalendarSettings.tsx';
 import { useCalendarSync } from './sync.ts';
 
 const LATER_KEY = 'tmy_todo.calendarLater';
@@ -30,7 +30,7 @@ export function CalendarBanner() {
   async function choosePrimary() {
     setBusy(true);
     setError(null);
-    setError(await usePrimaryAsPersonal(user?.email ?? ''));
+    setError(await choosePrimaryAsPersonal(user?.email ?? ''));
     setBusy(false);
   }
 

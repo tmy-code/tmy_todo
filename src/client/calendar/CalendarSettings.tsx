@@ -27,7 +27,7 @@ function choosePersonal(id: string, name: string) {
   showToast(`Mon agenda perso : « ${name} »`);
 }
 
-export async function usePrimaryAsPersonal(email: string): Promise<string | null> {
+export async function choosePrimaryAsPersonal(email: string): Promise<string | null> {
   try {
     const { uid } = writeContext();
     const primary = (await writableCalendars(email)).find((c) => c.primary);
@@ -113,7 +113,7 @@ export function CalendarSettings({ householdId, email }: { householdId: string; 
     setErrorTarget('personal');
     setChoices(null);
     setError(null);
-    setError(await usePrimaryAsPersonal(email));
+    setError(await choosePrimaryAsPersonal(email));
     setLoading(null);
   }
 
@@ -232,7 +232,7 @@ export function CalendarSettings({ householdId, email }: { householdId: string; 
       {personal.pending > 0 ? (
         <p className="muted">{formatCount(personal.pending, 'tâche perso en attente', 'tâches perso en attente')} pour ton agenda.</p>
       ) : null}
-      {personal.blocked === 'noAccess' ? (
+      {personal.blocked === 'noAccess' && pc?.id !== calendar?.id ? (
         <p className="banner banner-error" role="alert">Ton compte ne peut pas écrire dans ton agenda perso : choisis-en un autre.</p>
       ) : null}
       {status === 'connected' ? (

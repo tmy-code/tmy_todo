@@ -104,7 +104,7 @@ export function Tasks({ draft, onDraftChange }: { draft: string; onDraftChange: 
   return (
     <Layout title="Tâches">
       {tasksError ? <p className="banner banner-error" role="alert">{tasksError}</p> : null}
-      {personalTasksError ? <p className="banner banner-error" role="alert">{personalTasksError}</p> : null}
+      {personalTasksError && personalTasksError !== tasksError ? <p className="banner banner-error" role="alert">{personalTasksError}</p> : null}
       {available ? <CalendarBanner /> : null}
       {available && (open.length > 8 || query) ? (
         <label className="field">

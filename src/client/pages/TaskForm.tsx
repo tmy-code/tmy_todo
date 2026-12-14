@@ -27,8 +27,8 @@ function AgendaLine({ status, name, personal }: { status: CalendarStatus; name: 
   if (status === 'noCalendar') text = personal
     ? 'Aucun agenda perso choisi. Va dans Réglages, section Google Agenda.'
     : 'Aucun agenda choisi. Va dans Réglages, section Google Agenda.';
-  else if (name && status === 'waiting') text = `En attente d’envoi à l’agenda « ${name} »`;
-  else if (name && status === 'synced') text = `Dans l’agenda « ${name} »`;
+  else if (name && status === 'waiting') text = `En attente d’envoi à ${personal ? 'ton agenda perso' : 'l’agenda'} « ${name} »`;
+  else if (name && status === 'synced') text = `Dans ${personal ? 'ton agenda perso' : 'l’agenda'} « ${name} »`;
   if (!text) return null;
   return (
     <p className="field-hint">
