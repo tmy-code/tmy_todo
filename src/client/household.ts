@@ -1,8 +1,9 @@
 import { arrayRemove, arrayUnion, collection, deleteField, doc, getDoc, getDocs, limit, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
-import { reportWriteError } from './data.ts';
+import { reportWriteError, writeContext } from './data.ts';
 import { db } from './firebase.ts';
 import { seedDocs } from '../shared/seed.ts';
-import type { Household } from '../shared/types.ts';
+import { bumpOpenPlannedTasks } from './task-data.ts';
+import type { Household, HouseholdCalendar } from '../shared/types.ts';
 
 export const HOUSEHOLD_KEY = 'tmy_todo.householdId';
 
@@ -115,4 +116,11 @@ export function removeOtherPerson(hid: string, id: string): void {
 /** Changes how a member's first name is shown on both phones (it starts from their Google account). */
 export function renameMember(hid: string, uid: string, name: string): void {
   updateDoc(doc(db, 'households', hid), { [`memberNames.${uid}`]: name.trim() }).catch(reportWriteError);
+}
+
+/** Chooses (or, with null, forgets) the household's Google agenda, then moves the open planned tasks to it (ADR 0006). */
+export function setHouseholdCalendar(hid: string, cal: Omit<HouseholdCalendar, 'setBy' | 'setAt'> | null): void {
+  const calendar: HouseholdCalendar | null = cal ? { id: cal.id, name: cal.name, setBy: writeContext().uid, setAt: Date.now() } : null;
+  updateDoc(doc(db, 'households', hid), { calendar }).catch(reportWriteError);
+  if (calendar) bumpOpenPlannedTasks();
 }

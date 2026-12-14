@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { signOut, useAuth, type AuthState } from './auth.ts';
+import { startCalendarSync, stopCalendarSync } from './calendar/sync.ts';
 import { Loading, NotFound } from './components.tsx';
 import { startData, stopData, useData } from './data.ts';
 import { configMissing } from './firebase.ts';
@@ -79,11 +80,13 @@ function Shell({ user, householdId }: { user: User; householdId: string }) {
   useEffect(() => {
     startData(householdId, user.uid);
     const stopCleanup = startTaskCleanup();
+    startCalendarSync(user.email);
     return () => {
+      stopCalendarSync();
       stopCleanup();
       stopData();
     };
-  }, [householdId, user.uid]);
+  }, [householdId, user.uid, user.email]);
 
   if (data.status === 'error') {
     return (

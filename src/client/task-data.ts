@@ -1,6 +1,6 @@
 import { collection, deleteDoc, doc, increment, setDoc, updateDoc, writeBatch, type WriteBatch } from 'firebase/firestore';
 import { claimWrite, clearableDone, deleteKind, doneWrite, editWrite, newTask, tombstoneWrite, undeleteWrite, type TaskWrite } from '../shared/task-actions.ts';
-import type { Task, TaskFields } from '../shared/types.ts';
+import type { CalendarEventRef, Task, TaskFields } from '../shared/types.ts';
 import { fireWrite, getDataState, subscribeData, writeContext } from './data.ts';
 import { TOAST_MS } from './feedback.ts';
 import { db } from './firebase.ts';
@@ -97,4 +97,25 @@ export function startTaskCleanup(): () => void {
     unsubscribe();
     clearTimeout(timer);
   };
+}
+
+// Used by the calendar sync only (src/client/calendar/sync.ts, ADR 0006).
+
+/**
+ * Records that the agenda now matches revision `rev` of the task. Not awaited by the engine, whose `.catch` sees `not-found`
+ * when the task was deleted meanwhile. Only these two fields change: a task edited since keeps a higher revision and syncs again.
+ */
+export function markCalendarSynced(id: string, rev: number, ref: CalendarEventRef | null): Promise<void> {
+  return updateDoc(taskRef(id), { calendarSyncedRev: rev, calendarEvent: ref });
+}
+
+/** Removes a tombstone whose event is gone. */
+export function purgeTask(id: string): void {
+  fireWrite(deleteDoc(taskRef(id)));
+}
+
+/** After the household agenda changes: every open planned task counts one more change, so it moves to the new agenda. */
+export function bumpOpenPlannedTasks(): void {
+  const targets = getDataState().tasks.filter((t) => t.deletedAt === null && (t.purgeAfter ?? null) === null && !t.done && t.slot !== null);
+  batches(targets, (batch, task) => batch.update(taskRef(task.id), { calendarRev: increment(1) }));
 }

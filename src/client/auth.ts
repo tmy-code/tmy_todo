@@ -1,6 +1,8 @@
 import { clearIndexedDbPersistence, terminate } from 'firebase/firestore';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup } from 'firebase/auth';
 import { useSyncExternalStore } from 'react';
+import { forgetCalendarLocally } from './calendar/auth.ts';
+import { stopCalendarSync } from './calendar/sync.ts';
 import { stopData } from './data.ts';
 import { auth, db } from './firebase.ts';
 import { HOUSEHOLD_KEY } from './household.ts';
@@ -50,6 +52,8 @@ export async function signIn(): Promise<void> {
 
 /** Signs out and wipes the phone's copy of the data: the next account starts clean. Unsent changes are lost. */
 export async function signOut(): Promise<void> {
+  stopCalendarSync();
+  forgetCalendarLocally();
   stopData();
   try {
     await terminate(db);

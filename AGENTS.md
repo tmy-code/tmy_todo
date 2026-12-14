@@ -21,13 +21,14 @@ Naming: the project, package, container and NAS folder are snake_case (`tmy_todo
 
 ## No server: Firebase only
 
-The phones talk only to Firebase (Spark plan: Authentication with Google, Firestore with its offline cache) and to GitHub Releases. There is no Cloud Function, no Cloud Storage and no billing account, and there must never be one: if a quota is exceeded, calls fail until the daily reset, without any charge (ADR 0001).
+The phones talk only to Firebase (Spark plan: Authentication with Google, Firestore with its offline cache), to GitHub Releases and to the Google Calendar API (`googleapis.com/calendar/v3`, `oauth2.googleapis.com/revoke`; ADR 0006). There is no Cloud Function, no Cloud Storage and no billing account, and there must never be one: if a quota is exceeded, calls fail until the daily reset, without any charge (ADR 0001).
 
 - The security rules (`firestore.rules`) are the **only access control**. Change them only with a test in `test/rules/`, and run `npm run test:rules` (needs a JDK 21 on `PATH`).
 - **Never `await` a Firestore write in the UI.** Offline, its promise only resolves once the server answers. Fire the write, let the live listener show the result, and send the `.catch` to `reportWriteError` (`src/client/data.ts` does this for every write).
 - Never use `serverTimestamp()`: timestamps are client epoch milliseconds, so they work offline.
 - Write only the changed fields (`updateDoc` with a patch), never a full `setDoc` over an existing document, so two phones editing different fields do not overwrite each other.
 - Quotas to keep in mind (Spark): 50 000 reads and 20 000 writes a day, 1 GiB stored, 10 GiB a month of egress. Five live listeners (household, items, shops, aisles, tasks). Photos are read on demand, cache first.
+- Calendar sync (ADR 0006) runs on the phones only. Every change that affects an event raises `calendarRev` with `increment(1)`, never read-then-write; the sync marks it done by writing `calendarSyncedRev`. The Calendar access token lives in memory only: never in Firestore, localStorage or the logs. Event ids come from `eventIdFor`, never random.
 - Photos: a small thumbnail lives in the item document, the full photo in its own `photos/{itemId}` document (ADR 0003). Limits are checked in the code (`src/shared/image-budget.ts`) and in the rules.
 
 ## This repository is public: no personal data, no secrets
@@ -45,6 +46,7 @@ The phones use a sideloaded Android app (ADR 0002): Capacitor wraps the React sc
 
 - Build: `npm run build:android` (screens into `dist/android`, then `cap sync`), then `./gradlew assembleDebug` in `android/` with `JAVA_HOME` on a **JDK 21**. It needs `.env.local` and `android/app/google-services.json` to sign in; without them the build works and the app shows "Configuration Firebase absente".
 - Test on the owner's phone over USB with `adb` (no emulator). The **debug** keystore SHA-1 and SHA-256 must be registered in the Firebase Android app, like the release ones (`docs/firebase-setup.md`), or Google sign-in fails. A debug and a release build have different signatures: uninstall one before installing the other, and let the app sync first, or unsent changes are lost.
+- Google Calendar (ADR 0006): the native plugin `CalendarAuth` (`android/app/src/main/java/com/tmycode/calendarauth/`) gets the access token through Google's `AuthorizationClient`; `src/client/calendar/` holds the Calendar calls (`api.ts`), the phone's connection (`auth.ts`) and the sync (`sync.ts`); `src/shared/calendar-event.ts` decides what each task needs. It works with the OAuth clients of `docs/firebase-setup.md` step 13 and only in the Android app.
 - In-app updates (ADR 0005): the updater lives in `src/client/updater/` and `android/app/src/main/java/com/tmycode/updater/`. Debug builds never update themselves. Each release must keep the `tmy_todo-1.N.apk` and `tmy_todo-1.N.apk.sha256` assets. **PR titles are written in French**, because they become the release notes the owner reads in the app.
 - The web build (`npm run dev`) is only for development and the wide-screen check.
 
