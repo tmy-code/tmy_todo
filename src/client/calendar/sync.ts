@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { needsSync, planSync } from '../../shared/calendar-event.ts';
-import type { CalendarEventRef, HouseholdCalendar, Task } from '../../shared/types.ts';
+import type { AgendaRef, CalendarEventRef, Task, TaskScope } from '../../shared/types.ts';
 import { getDataState, subscribeData, writeContext, type DataState } from '../data.ts';
 import { TOAST_MS } from '../feedback.ts';
 import { isAndroidApp, onAppResume } from '../native.ts';
-import { markCalendarSynced, purgeTask } from '../task-data.ts';
+import { agendaFor, markCalendarSynced, purgeTask } from '../task-data.ts';
 import { CalendarApiError, createCalendarApi, type CalendarApi } from './api.ts';
 import {
   calendarAuthStatus,
@@ -29,7 +29,7 @@ const UNDO_GRACE_MS = TOAST_MS + 1000;
 export interface SyncDeps {
   tasks: Task[];
   pending: ReadonlySet<string>;
-  calendar: HouseholdCalendar | null;
+  calendar: AgendaRef | null;
   timeZone: string;
   now: number;
   api: CalendarApi;
@@ -157,30 +157,73 @@ export function nextRetryDelay(waiting: Map<string, { until: number }>, now: num
   return next;
 }
 
+const scopes = ['household', 'personal'] as const;
+
+export interface ScopeRun extends Pick<SyncDeps, 'tasks' | 'pending' | 'calendar' | 'backoff'> {
+  scope: TaskScope;
+}
+
+export type ScopeDeps = Omit<SyncDeps, keyof ScopeRun | 'markSynced' | 'purge'> & {
+  markSynced: (scope: TaskScope, id: string, rev: number, ref: CalendarEventRef | null) => Promise<void>;
+  purge: (scope: TaskScope, id: string) => void;
+};
+
+/** Consent and connectivity affect both agendas. Write access belongs to one agenda only. */
+export async function runScopes(runs: ScopeRun[], deps: ScopeDeps): Promise<Partial<Record<TaskScope, PassResult>>> {
+  const results: Partial<Record<TaskScope, PassResult>> = {};
+  const sharedId = runs.find((r) => r.scope === 'household')?.calendar?.id;
+  for (const scope of scopes) {
+    const run = runs.find((r) => r.scope === scope);
+    if (!run?.calendar || (scope === 'personal' && run.calendar.id === sharedId)) continue;
+    const blocked = results.household?.blocked;
+    if (blocked === 'offline' || blocked === 'consent') {
+      results[scope] = { acted: 0, blocked, more: false };
+      continue;
+    }
+    results[scope] = await runSyncPass({
+      ...deps,
+      ...run,
+      markSynced: (id, rev, ref) => deps.markSynced(scope, id, rev, ref),
+      purge: (id) => deps.purge(scope, id),
+    });
+  }
+  return results;
+}
+
 // Running it.
 
-export interface CalendarSyncState {
-  /** Planned tasks (and deleted ones) that the agenda has not caught up with yet. */
+export interface ScopeSyncState {
   pending: number;
   blocked: PassResult['blocked'];
+}
+
+export interface CalendarSyncState {
+  household: ScopeSyncState;
+  personal: ScopeSyncState;
   lastSyncAt: number | null;
 }
 
-const IDLE: CalendarSyncState = { pending: 0, blocked: null, lastSyncAt: null };
+const IDLE: CalendarSyncState = {
+  household: { pending: 0, blocked: null },
+  personal: { pending: 0, blocked: null },
+  lastSyncAt: null,
+};
 let syncState: CalendarSyncState = IDLE;
 const stateListeners = new Set<() => void>();
-const backoff = new Map<string, { until: number; attempts: number }>();
+const backoff: Record<TaskScope, ScopeRun['backoff']> = { household: new Map(), personal: new Map() };
 const api = createCalendarApi();
 let email = '';
 let running = false;
 let rerun = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let stops: (() => void)[] = [];
-let blockedCalendarId: string | null = null;
+const blockedAgenda: Record<TaskScope, string | null> = { household: null, personal: null };
+let session = 0;
 
 function setState(patch: Partial<CalendarSyncState>): void {
   const next = { ...syncState, ...patch };
-  if (next.pending === syncState.pending && next.blocked === syncState.blocked && next.lastSyncAt === syncState.lastSyncAt) return;
+  if (next.lastSyncAt === syncState.lastSyncAt && scopes.every((scope) =>
+    next[scope].pending === syncState[scope].pending && next[scope].blocked === syncState[scope].blocked)) return;
   syncState = next;
   stateListeners.forEach((l) => l());
 }
@@ -195,13 +238,24 @@ export function useCalendarSync(): CalendarSyncState {
   );
 }
 
-function pendingCount(data: DataState): number {
-  if (!data.household?.calendar) return 0;
-  return data.tasks.filter((t) => (t.purgeAfter ?? null) === null && (t.calendarRev > t.calendarSyncedRev || t.deletedAt !== null)).length;
+function scopeState(scope: TaskScope, data: DataState): ScopeSyncState {
+  const calendar = agendaFor(scope, data);
+  const tasks = scope === 'personal' ? data.personalTasks : data.tasks;
+  if (calendar?.id !== blockedAgenda[scope]) blockedAgenda[scope] = null;
+  return {
+    pending: calendar ? tasks.filter((t) => needsSync(t, false)).length : 0,
+    blocked: blockedAgenda[scope] ? syncState[scope].blocked : null,
+  };
 }
 
 function canRun(data: DataState): boolean {
-  return isAndroidApp && calendarAuthStatus() === 'connected' && navigator.onLine && data.status === 'ready' && !!data.household?.calendar;
+  return isAndroidApp && calendarAuthStatus() === 'connected' && navigator.onLine && data.status === 'ready'
+    && !!(data.household?.calendar || data.personalCalendar);
+}
+
+function available(scope: TaskScope, data: DataState): boolean {
+  const calendar = agendaFor(scope, data);
+  return !!calendar && calendar.id !== blockedAgenda[scope];
 }
 
 function schedule(delay = DEBOUNCE_MS): void {
@@ -216,29 +270,68 @@ async function pass(): Promise<void> {
   }
   const data = getDataState();
   if (!canRun(data)) return;
+  const runs: ScopeRun[] = scopes.filter((scope) => available(scope, data)).map((scope) => ({
+    scope,
+    tasks: scope === 'personal' ? data.personalTasks : data.tasks,
+    pending: scope === 'personal' ? data.personalPending : data.taskPending,
+    calendar: agendaFor(scope, data),
+    backoff: backoff[scope],
+  }));
+  if (!runs.length) return;
   running = true;
+  const started = session;
+  function checkSession() {
+    if (started !== session) throw new Stop('offline');
+  }
+  const personalId = agendaFor('personal', data)?.id;
   try {
     const now = Date.now();
-    const result = await runSyncPass({
-      tasks: data.tasks,
-      pending: data.taskPending,
-      calendar: data.household?.calendar ?? null,
+    const results = await runScopes(runs, {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       now,
-      api,
-      token: () => getCalendarToken(email),
-      invalidate: invalidateCalendarToken,
-      markSynced: markCalendarSynced,
-      purge: purgeTask,
-      backoff,
+      api: {
+        ...api,
+        upsertEvent(token, ref, body, known) {
+          // A household change may have arrived while waiting for Google or the first scope.
+          checkSession();
+          if (ref.calendarId === personalId && agendaFor('personal', getDataState())?.id !== personalId) {
+            throw new Stop('noAccess');
+          }
+          return api.upsertEvent(token, ref, body, known);
+        },
+        deleteEvent(token, ref) {
+          checkSession();
+          return api.deleteEvent(token, ref);
+        },
+      },
+      token: () => {
+        checkSession();
+        return getCalendarToken(email);
+      },
+      invalidate: () => {
+        checkSession();
+        return invalidateCalendarToken();
+      },
+      markSynced: (scope, id, rev, ref) => started === session ? markCalendarSynced(scope, id, rev, ref) : Promise.resolve(),
+      purge: (scope, id) => { if (started === session) purgeTask(scope, id); },
     });
-    blockedCalendarId = result.blocked ? (data.household?.calendar?.id ?? null) : null;
-    setState({ blocked: result.blocked, lastSyncAt: result.acted > 0 ? now : syncState.lastSyncAt, pending: pendingCount(getDataState()) });
-    if (result.more) schedule(MORE_MS);
-    else if (!result.blocked) {
-      // A task waiting out its backoff needs a new pass when the wait ends: nothing else would start one.
-      const wait = nextRetryDelay(backoff, Date.now());
-      if (wait !== null) schedule(Math.max(DEBOUNCE_MS, wait));
+    if (session !== started) return;
+    const latest = getDataState();
+    const next = { ...syncState };
+    for (const run of runs) {
+      const result = results[run.scope];
+      if (!result || agendaFor(run.scope, latest)?.id !== run.calendar?.id) continue;
+      blockedAgenda[run.scope] = result.blocked ? run.calendar!.id : null;
+      next[run.scope] = { ...scopeState(run.scope, latest), blocked: result.blocked };
+      if (result.acted > 0) next.lastSyncAt = now;
+    }
+    setState(next);
+    if (Object.values(results).some((r) => r.more)) schedule(MORE_MS);
+    else if (!rerun) {
+      // Keep the earliest retry across both agendas without delaying an incoming change.
+      const wait = Math.min(...scopes.filter((scope) => available(scope, latest))
+        .map((scope) => nextRetryDelay(backoff[scope], Date.now()) ?? Infinity));
+      if (Number.isFinite(wait)) schedule(Math.max(DEBOUNCE_MS, wait));
     }
   } finally {
     running = false;
@@ -251,17 +344,18 @@ async function pass(): Promise<void> {
 
 /** Something that may unblock a stopped sync: reconnecting, the network, the app coming back. */
 function retry(): void {
-  setState({ blocked: null });
-  blockedCalendarId = null;
+  for (const scope of scopes) blockedAgenda[scope] = null;
+  setState({ household: { ...syncState.household, blocked: null }, personal: { ...syncState.personal, blocked: null } });
   schedule();
 }
 
 function onData(): void {
   const data = getDataState();
-  setState({ pending: pendingCount(data) });
-  // While stopped for a reason (consent, no access, offline) only a real change of agenda is worth another try.
-  if (syncState.blocked && blockedCalendarId === (data.household?.calendar?.id ?? null)) return;
-  if (canRun(data)) schedule();
+  setState({ household: scopeState('household', data), personal: scopeState('personal', data) });
+  if (canRun(data) && scopes.some((scope) => available(scope, data))) {
+    if (running) rerun = true;
+    else schedule();
+  }
 }
 
 /** Starts the sync of this phone. Call it once the household data runs; `stopCalendarSync` undoes it. */
@@ -284,8 +378,11 @@ export function stopCalendarSync(): void {
   stops = [];
   clearTimeout(timer);
   rerun = false;
-  backoff.clear();
-  blockedCalendarId = null;
+  session++;
+  for (const scope of scopes) {
+    backoff[scope] = new Map();
+    blockedAgenda[scope] = null;
+  }
   setCalendarUser(null);
   setState({ ...IDLE });
 }

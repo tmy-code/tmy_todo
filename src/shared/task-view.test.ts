@@ -45,3 +45,10 @@ it('distinguishes calendar states including pending local changes', () => {
   expect(calendarStatus({ ...t, calendarRev: 1 }, calendar, false)).toBe('waiting');
   expect(calendarStatus(t, calendar, false)).toBe('synced');
 });
+
+it('keeps scope when merging both collections in date order', () => {
+  const shared = { ...makeTask('A', { dueDate: '2027-01-05' }), scope: 'household' as const };
+  const personal = { ...makeTask('B', { dueDate: '2027-01-04' }), scope: 'personal' as const };
+  const [section] = taskSections(visibleTasks([shared, personal]), today);
+  expect(section!.rows.map((task) => task.scope)).toEqual(['personal', 'household']);
+});

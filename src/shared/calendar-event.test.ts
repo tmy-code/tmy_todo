@@ -124,3 +124,11 @@ describe('planSync', () => {
     expect(planSync(makeTask('A', { calendarRev: 1 }), cal, ZONE)).toEqual({ kind: 'markSynced' });
   });
 });
+
+it('targets the personal agenda and removes a previous household event', () => {
+  const personal = { id: 'cal-p', name: 'Perso' };
+  const task = makeTask('A', { slot: timed, calendarRev: 1 });
+  const old = { calendarId: cal.id, eventId: eventIdFor(task.id) };
+  expect(planSync(task, personal, ZONE)).toMatchObject({ kind: 'upsert', target: { calendarId: 'cal-p' }, removeOld: null });
+  expect(planSync({ ...task, calendarEvent: old }, personal, ZONE)).toMatchObject({ kind: 'upsert', removeOld: old });
+});

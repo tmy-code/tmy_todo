@@ -4,7 +4,8 @@ All data lives in Firestore. Everything of a household is under `households/{hid
 
 | Path | Fields |
 |---|---|
-| `users/{uid}` | `householdId` |
+| `users/{uid}` | `householdId`, optional `personalCalendar` (null or `{id, name, setAt}`) |
+| `users/{uid}/tasks/{id}` | `Task` with the same fields as a shared task |
 | `households/{hid}` | `name`, `memberUids[]`, `memberNames{uid: prénom}`, `invitedEmails[]` (lower case), `createdAt`, `createdBy`, `schemaVersion: 1`, optional `calendar` (null or `{id, name, setBy, setAt}`), optional `otherNames{id: prénom}` (people without an account, at most 10) |
 | `households/{hid}/tasks/{id}` | `Task`: `title`, `note`, `place`, `slot`, `dueDate`, `claimedBy`, `claimedAt`, `done`, `doneAt`, `doneBy`, `deletedAt`, optional `purgeAfter`, `calendarRev`, `calendarSyncedRev`, `calendarEvent`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` |
 | `households/{hid}/aisles/{id}` | `Aisle`: `name`, `defaultOrder`, `createdAt`, `updatedAt` |
@@ -23,18 +24,26 @@ Rules of thumb:
 
 ## Shared tasks
 
-The five live listeners cover the household, items, shops, aisles and tasks. A task read error leaves shopping available. Older clients ignore tasks and the optional calendar. The schema version stays 1.
+The seven live listeners cover the household, items, shops, aisles, shared tasks, the user document and personal tasks. A task read error leaves shopping available. Older clients ignore tasks and the optional calendar. The schema version stays 1.
 
 - A planned `slot` is null or `{date, time, durationMin}`. Dates are local `YYYY-MM-DD`. A null time means the whole day. Timed tasks use local `HH:MM` and default to 60 minutes. A separate `dueDate` can exist without a slot. Either member can take over a task, leave a claim untouched or release it. Nobody can assign it to someone else.
 - Calendar sync (ADR 0006): a connected phone writes planned tasks to the household's Google agenda. New planned tasks start at revision 1, others at 0. Changes to title, note, place, slot, completion, individual deletion or restoration and a change of agenda use `increment(1)` on `calendarRev`. Claims and deadlines leave it unchanged. `calendarSyncedRev` starts at 0 and `calendarEvent` at null, then holds `{calendarId, eventId}` once an event was written. The phone that syncs a task sets `calendarSyncedRev` to the revision it read (a task edited meanwhile keeps a higher revision and syncs again) and `calendarEvent`; a task is waiting while `calendarRev > calendarSyncedRev` or while it is a tombstone. The event id is deterministic (`eventIdFor(taskId)`, `todo` + base32hex of the task id), so two phones never create two events. Choosing another agenda raises the revision of every open planned task. Nothing about the Google account or the access token is stored: the token lives in the app's memory, and a localStorage flag only remembers that this phone is connected.
 - Deleting a task sets `deletedAt` and hides it. If an event may exist (an event reference, or a slot and a calendar), this tombstone waits for event removal. Other deletions set `purgeAfter` six seconds ahead. Undo clears both markers on the original task, preserving the creator, claim and completion. The deleting member’s app removes expired marked tasks, including after a restart. The calendar sync removes the event of a tombstone only after its Undo window has passed, then deletes the task.
 - Clearing completed tasks also sets `purgeAfter`, leaving events and revisions untouched. It includes visible completed tasks with matching revisions, or any visible completed task with neither a household calendar nor an event reference. This lets clearing work before sync exists. The calendar sync skips all tasks with a non-null `purgeAfter`.
 
+## Personal tasks
+
+Only the signed-in owner can read or write `users/{uid}` and its tasks (ADR 0007). Firestore validates the same task fields for both collections. The client adds `scope` when combining them for display. Quick add always creates shared tasks. The form offers « Pour moi seul » only at creation. Changing scope requires deleting and recreating the task.
+
+Keeping personal tasks under the existing user document lets older apps (1.42) continue listening to the entire shared collection and writing a user document with just `householdId`. The nightly export follows that user document into its subcollections. Like the rest of the export, personal tasks are unencrypted on the NAS and readable by NAS administrators.
+
+Personal tasks use the same revision, deletion and Undo logic with the member’s own agenda. Until the member picks one, planned tasks stay in the app. The phone skips personal sync if the household later selects the same agenda.
+
 ## Expected quota use
 
 With two phones and about 300 items (Spark: 50 000 reads and 20 000 writes a day, 10 GiB a month of egress, 1 GiB stored): reads 2 to 5 thousand a day, writes under 300 a day, storage about 35 MB, egress about 100 MB a month.
 
-Tasks should add fewer than 100 writes per day for the household. Calendar sync adds about one write per synced task (`calendarSyncedRev`, `calendarEvent`) and one more per removed tombstone; Google Calendar calls do not count against Firebase.
+The two extra listeners read one user document and only that user’s personal tasks on initial load, then changed documents. Tasks should add fewer than 100 writes per day for the household. Calendar sync adds about one write per synced task (`calendarSyncedRev`, `calendarEvent`) and one more per removed tombstone; Google Calendar calls do not count against Firebase.
 
 ## Future versions (not built)
 

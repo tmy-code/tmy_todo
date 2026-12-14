@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { ChoiceChips } from '../components.tsx';
-import { useData } from '../data.ts';
+import type { TaskScope } from '../../shared/types.ts';
+import { getDataState, useData, writeContext } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { formatCount } from '../format.ts';
-import { setHouseholdCalendar } from '../household.ts';
+import { setHouseholdCalendar, setPersonalCalendar } from '../household.ts';
 import { createCalendarApi, type WritableCalendar } from './api.ts';
 import { CalendarAuthError, connectCalendar, disconnectCalendar, getCalendarToken, invalidateCalendarToken, useCalendarAuth } from './auth.ts';
 import { useCalendarSync } from './sync.ts';
@@ -11,74 +12,176 @@ import { calendarErrorText } from './texts.ts';
 
 const api = createCalendarApi();
 
-/** "Google Agenda" in Réglages: connect this phone, and choose the household's agenda (ADR 0006). */
+async function writableCalendars(email: string): Promise<WritableCalendar[]> {
+  try {
+    return await api.listWritableCalendars(await getCalendarToken(email));
+  } catch (e) {
+    if (!(e instanceof Error && 'kind' in e && e.kind === 'auth')) throw e;
+    await invalidateCalendarToken();
+    return api.listWritableCalendars(await getCalendarToken(email));
+  }
+}
+
+function choosePersonal(id: string, name: string) {
+  setPersonalCalendar({ id, name });
+  showToast(`Mon agenda perso : « ${name} »`);
+}
+
+export async function choosePrimaryAsPersonal(email: string): Promise<string | null> {
+  try {
+    const { uid } = writeContext();
+    const primary = (await writableCalendars(email)).find((c) => c.primary);
+    if (!primary || uid !== writeContext().uid) return 'Agenda principal introuvable. Choisis un autre agenda dans les Réglages.';
+    if (primary.id === getDataState().household?.calendar?.id) {
+      return 'Ton agenda principal est déjà l’agenda du foyer. Choisis un autre agenda pour tes tâches perso.';
+    }
+    choosePersonal(primary.id, 'Agenda principal');
+    return null;
+  } catch (e) {
+    return calendarErrorText(e);
+  }
+}
+
+/** Connect this phone, then choose the shared and personal agendas (ADR 0006 and 0007). */
 export function CalendarSettings({ householdId, email }: { householdId: string; email: string }) {
-  const { household } = useData();
+  const { household, personalCalendar: pc } = useData();
   const { status } = useCalendarAuth();
-  const { pending, blocked } = useCalendarSync();
-  const [busy, setBusy] = useState(false);
+  const { household: { pending, blocked }, personal } = useCalendarSync();
+  const [loading, setLoading] = useState<TaskScope | 'primary' | 'connect' | null>(null);
+  const busy = loading !== null;
+  const [errorTarget, setErrorTarget] = useState<TaskScope>('household');
   const [error, setError] = useState<string | null>(null);
-  const [choices, setChoices] = useState<WritableCalendar[] | null>(null);
+  const [choices, setChoices] = useState<{ target: TaskScope; list: WritableCalendar[] } | null>(null);
   const calendar = household?.calendar ?? null;
 
   const agendaLine = <p>{calendar ? <>Agenda du foyer : « {calendar.name} »</> : 'Aucun agenda choisi pour le foyer.'}</p>;
+
+  const personalLine = (
+    <>
+      <h3 className="group-title">Mon agenda perso</h3>
+      <p>{pc ? `Mon agenda perso : « ${pc.name} »` : 'Aucun agenda perso choisi.'}</p>
+      <p className="muted">Tes tâches « Pour moi seul » y arrivent depuis ce téléphone. L’autre membre du foyer ne les voit pas.</p>
+      {pc && pc.id === calendar?.id ? (
+        <p className="banner banner-error" role="alert">Cet agenda est maintenant celui du foyer. Choisis un autre agenda perso.</p>
+      ) : null}
+    </>
+  );
 
   if (status === 'unavailable') {
     return (
       <>
         <h2 className="section-title">Google Agenda</h2>
         {agendaLine}
+        {personalLine}
         <p className="muted">Pour envoyer les tâches dans Google Agenda, ouvre _todo sur ton téléphone Android.</p>
       </>
     );
   }
 
   async function connect() {
-    setBusy(true);
+    setLoading('connect');
+    setErrorTarget('household');
     setError(null);
     try {
       await connectCalendar(email);
     } catch (e) {
       if (!(e instanceof CalendarAuthError && e.code === 'cancelled')) setError(calendarErrorText(e));
     } finally {
-      setBusy(false);
+      setLoading(null);
     }
   }
 
-  async function loadChoices() {
-    setBusy(true);
+  async function loadChoices(target: TaskScope) {
+    setLoading(target);
+    setErrorTarget(target);
+    setChoices(null);
     setError(null);
     try {
-      try {
-        setChoices(await api.listWritableCalendars(await getCalendarToken(email)));
-      } catch (e) {
-        // A refused token is replaced once.
-        if (!(e instanceof Error && 'kind' in e && e.kind === 'auth')) throw e;
-        await invalidateCalendarToken();
-        setChoices(await api.listWritableCalendars(await getCalendarToken(email)));
-      }
+      const list = await writableCalendars(email);
+      if (target === 'personal') list.sort((a, b) => Number(b.primary) - Number(a.primary));
+      setChoices({ target, list });
     } catch (e) {
       setChoices(null);
       setError(calendarErrorText(e));
     } finally {
-      setBusy(false);
+      setLoading(null);
     }
   }
 
-  function choose(id: string | undefined) {
-    const picked = choices?.find((c) => c.id === id);
-    if (!picked || picked.id === calendar?.id) return;
-    setHouseholdCalendar(householdId, { id: picked.id, name: picked.name });
+  async function choosePrimary() {
+    setLoading('primary');
+    setErrorTarget('personal');
     setChoices(null);
-    showToast(`Agenda du foyer : « ${picked.name} »`);
+    setError(null);
+    setError(await choosePrimaryAsPersonal(email));
+    setLoading(null);
+  }
+
+  function choose(id: string | undefined) {
+    const picked = choices?.list.find((c) => c.id === id);
+    if (!picked || !choices) return;
+    setErrorTarget(choices.target);
+    const latest = getDataState();
+    setError(null);
+    if (choices.target === 'personal') {
+      if (picked.id === latest.household?.calendar?.id) return setError('Cet agenda est celui du foyer. Choisis un autre agenda perso.');
+      choosePersonal(picked.id, picked.name);
+    } else {
+      if (picked.id === latest.personalCalendar?.id) return setError('Cet agenda est ton agenda perso. Choisis-en un autre pour le foyer.');
+      setHouseholdCalendar(householdId, { id: picked.id, name: picked.name });
+      showToast(`Agenda du foyer : « ${picked.name} »`);
+    }
+    setChoices(null);
+  }
+
+  function picker(target: TaskScope) {
+    const own = target === 'personal';
+    if (choices?.target === target) {
+      const list = choices.list.filter((c) => !own || c.id !== calendar?.id);
+      const selected = own ? pc : calendar;
+      return (
+        <>
+          {list.length ? (
+            <ChoiceChips
+              label={own ? 'Agendas perso' : 'Agendas du foyer'}
+              options={list.map((c) => ({ value: c.id, label: own && c.primary ? `${c.name} (principal)` : c.name }))}
+              value={selected ? [selected.id] : []}
+              onChange={([id]) => choose(id)}
+            />
+          ) : (
+            <p className="muted">{own
+              ? 'Aucun autre agenda disponible. Crée un agenda dans Google Agenda, puis réessaie.'
+              : 'Aucun agenda où ton compte peut écrire. Demande à être ajouté à l’agenda du foyer, puis réessaie.'}</p>
+          )}
+          <div className="calendar-actions">
+            <button type="button" className="button button-block" onClick={() => { setChoices(null); setError(null); }}>Annuler</button>
+          </div>
+        </>
+      );
+    }
+    return (
+      <div className="calendar-actions">
+        {own && !pc ? (
+          <button type="button" className="button button-block" disabled={busy} onClick={() => void choosePrimary()}>
+            {loading === 'primary' ? 'Chargement…' : 'Utiliser mon agenda principal'}
+          </button>
+        ) : null}
+        <button type="button" className="button button-block" disabled={busy} onClick={() => void loadChoices(target)}>
+          {loading === target ? 'Chargement…' : !own ? 'Choisir l’agenda' : pc ? 'Changer mon agenda perso' : 'Choisir un autre agenda'}
+        </button>
+      </div>
+    );
   }
 
   async function disconnect() {
     const ok = await confirmAction(
-      'Déconnecter Google Agenda de ce téléphone ? Les tâches ne partiront plus dans l’agenda depuis ce téléphone. Les événements déjà créés restent.',
+      'Déconnecter Google Agenda de ce téléphone ? Les tâches du foyer ne partiront plus dans l’agenda depuis ce téléphone, ni tes tâches perso dans ton agenda perso. Les événements déjà créés restent.',
       { confirm: 'Déconnecter', cancel: 'Annuler', danger: false },
     );
-    if (ok) await disconnectCalendar(email);
+    if (ok) {
+      setChoices(null);
+      await disconnectCalendar(email);
+    }
   }
 
   const stopped = blocked === 'consent'
@@ -95,7 +198,7 @@ export function CalendarSettings({ householdId, email }: { householdId: string; 
         <p className="muted">
           {status === 'needsConsent'
             ? 'Google demande de reconnecter ce téléphone.'
-            : 'Les tâches planifiées arrivent dans l’agenda du foyer. Chaque téléphone connecte son compte Google une fois.'}
+            : 'Les tâches partagées planifiées arrivent dans l’agenda du foyer. Chaque téléphone connecte son compte Google une fois.'}
         </p>
       ) : (
         <>
@@ -107,7 +210,7 @@ export function CalendarSettings({ householdId, email }: { householdId: string; 
           ) : null}
         </>
       )}
-      {error ? <p className="banner banner-error" role="alert">{error}</p> : null}
+      {error && errorTarget === 'household' ? <p className="banner banner-error" role="alert">{error}</p> : null}
       {status === 'disconnected' || status === 'needsConsent' ? (
         <>
           <p className="muted">
@@ -121,36 +224,27 @@ export function CalendarSettings({ householdId, email }: { householdId: string; 
         </>
       ) : (
         <>
-          {choices ? (
-            <>
-              {choices.length > 0 ? (
-                <ChoiceChips
-                  label="Agendas"
-                  options={choices.map((c) => ({ value: c.id, label: c.name }))}
-                  value={calendar ? [calendar.id] : []}
-                  onChange={([id]) => choose(id)}
-                />
-              ) : (
-                <p className="muted">Aucun agenda où ton compte peut écrire. Demande à être ajouté à l’agenda du foyer, puis réessaie.</p>
-              )}
-              <div className="calendar-actions">
-                <button type="button" className="button button-block" onClick={() => setChoices(null)}>Annuler</button>
-              </div>
-            </>
-          ) : (
-            <div className="calendar-actions">
-              <button type="button" className="button button-block" disabled={busy} onClick={() => void loadChoices()}>
-                {busy ? 'Chargement…' : 'Choisir l’agenda'}
-              </button>
-            </div>
-          )}
+          {picker('household')}
+        </>
+      )}
+      {personalLine}
+      {error && errorTarget === 'personal' ? <p className="banner banner-error" role="alert">{error}</p> : null}
+      {personal.pending > 0 ? (
+        <p className="muted">{formatCount(personal.pending, 'tâche perso en attente', 'tâches perso en attente')} pour ton agenda.</p>
+      ) : null}
+      {personal.blocked === 'noAccess' && pc?.id !== calendar?.id ? (
+        <p className="banner banner-error" role="alert">Ton compte ne peut pas écrire dans ton agenda perso : choisis-en un autre.</p>
+      ) : null}
+      {status === 'connected' ? (
+        <>
+          {picker('personal')}
           <div className="calendar-actions calendar-disconnect">
-            <button type="button" className="button button-block" onClick={() => void disconnect()}>
+            <button type="button" className="button button-block" disabled={busy} onClick={() => void disconnect()}>
               Déconnecter ce téléphone
             </button>
           </div>
         </>
-      )}
+      ) : null}
     </div>
   );
 }

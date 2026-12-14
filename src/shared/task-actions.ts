@@ -1,4 +1,4 @@
-import type { HouseholdCalendar, Task, TaskFields, TaskSlot } from './types.ts';
+import type { AgendaRef, Task, TaskFields, TaskSlot } from './types.ts';
 
 export type TaskPatch = Partial<Omit<Task, 'id' | 'calendarRev'>>;
 export interface TaskWrite {
@@ -54,7 +54,7 @@ export function claimWrite(claim: boolean, now: number, uid: string): TaskWrite 
   return { patch: { claimedBy: claim ? uid : null, claimedAt: claim ? now : null, updatedAt: now, updatedBy: uid }, bumpRev: false };
 }
 
-export function deleteKind(task: Task, calendar: HouseholdCalendar | null): 'hard' | 'tombstone' {
+export function deleteKind(task: Task, calendar: AgendaRef | null): 'hard' | 'tombstone' {
   return task.calendarEvent || (task.slot && calendar) ? 'tombstone' : 'hard';
 }
 
@@ -66,6 +66,6 @@ export function undeleteWrite(now: number, uid: string): TaskWrite {
   return { patch: { deletedAt: null, purgeAfter: null, updatedAt: now, updatedBy: uid }, bumpRev: true };
 }
 
-export function clearableDone(tasks: Task[], calendar: HouseholdCalendar | null): Task[] {
+export function clearableDone(tasks: Task[], calendar: AgendaRef | null): Task[] {
   return tasks.filter((t) => t.done && t.deletedAt === null && ((!calendar && !t.calendarEvent) || t.calendarRev === t.calendarSyncedRev));
 }

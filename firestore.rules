@@ -27,12 +27,21 @@ service cloud.firestore {
         && request.auth.token.email in data.invitedEmails;
     }
 
-    // Which household a user belongs to: only that user reads and writes it.
+    function validPersonalCalendar(d) {
+      return !('personalCalendar' in d) || d.personalCalendar == null
+        || (d.personalCalendar is map && d.personalCalendar.keys().hasOnly(['id', 'name', 'setAt'])
+          && d.personalCalendar.id is string && d.personalCalendar.id.size() >= 1 && d.personalCalendar.id.size() <= 300
+          && d.personalCalendar.name is string && d.personalCalendar.name.size() <= 200
+          && d.personalCalendar.setAt is int);
+    }
+
+    // Only the user reads and writes their household id and personal agenda.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['householdId'])
-        && request.resource.data.householdId is string;
+        && request.resource.data.keys().hasOnly(['householdId', 'personalCalendar'])
+        && request.resource.data.householdId is string
+        && validPersonalCalendar(request.resource.data);
     }
 
     function validCalendar(d) {
@@ -122,6 +131,13 @@ service cloud.firestore {
         && d.updatedAt is int && d.updatedBy is string && d.createdAt is int
         && (resource == null ? d.createdBy == request.auth.uid
           : d.createdBy == resource.data.createdBy && d.createdAt == resource.data.createdAt);
+    }
+
+    // Personal tasks (ADR 0007): only their owner reads or writes them.
+    match /users/{uid}/tasks/{id} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if signedIn() && request.auth.uid == uid
+        && (request.method == 'delete' || validTask(request.resource.data));
     }
 
     // Every new household collection must be explicitly allowed here.

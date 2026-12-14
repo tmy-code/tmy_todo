@@ -34,6 +34,7 @@ it('records and resets self-claims and completion', () => {
 });
 
 it('retains task references when an event could exist', () => {
+  expect(deleteKind({ ...task, slot }, { id: 'cal-p', name: 'Perso' })).toBe('tombstone');
   expect(deleteKind(task, calendar)).toBe('hard');
   expect(deleteKind({ ...task, slot }, null)).toBe('hard');
   expect(deleteKind({ ...task, slot }, calendar)).toBe('tombstone');
