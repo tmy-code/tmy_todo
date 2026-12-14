@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { addDaysIso } from '../../shared/local-date.ts';
 import { slotEquals } from '../../shared/task-actions.ts';
-import { visibleTasks } from '../../shared/task-view.ts';
+import { calendarStatus, visibleTasks, type CalendarStatus } from '../../shared/task-view.ts';
 import type { Task, TaskFields } from '../../shared/types.ts';
+import { useCalendarAuth } from '../calendar/auth.ts';
 import { ChoiceChips, Field, FormError, Layout, NotFound } from '../components.tsx';
 import { useData, writeContext } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
@@ -20,6 +21,20 @@ const DURATIONS = [
   { value: '180', label: '3 h' },
 ];
 
+/** Where the task stands in Google Agenda, under the heading of the screen. */
+function AgendaLine({ status, name }: { status: CalendarStatus; name: string | null }) {
+  let text: string | null = null;
+  if (status === 'noCalendar') text = 'Aucun agenda choisi. Va dans Réglages, section Google Agenda.';
+  else if (name && status === 'waiting') text = `En attente d’envoi à l’agenda « ${name} »`;
+  else if (name && status === 'synced') text = `Dans l’agenda « ${name} »`;
+  if (!text) return null;
+  return (
+    <p className="field-hint">
+      <Icon name={status === 'waiting' ? 'sync' : 'calendar'} /> {text}
+    </p>
+  );
+}
+
 export function TaskForm({ taskId }: { taskId: string | null }) {
   const { tasks, tasksError } = useData();
   const task = taskId ? visibleTasks(tasks).find((t) => t.id === taskId) : undefined;
@@ -35,7 +50,9 @@ export function TaskForm({ taskId }: { taskId: string | null }) {
 
 /** Creates a task, or edits one: tapping a task in the list opens this form. `current` is its live copy, for the immediate actions. */
 function TaskEditor({ before, current, missing, tasksError }: { before?: Task; current?: Task; missing: boolean; tasksError: string | null }) {
-  const { household } = useData();
+  const { household, taskPending } = useData();
+  const { status: authStatus } = useCalendarAuth();
+  const calendar = household?.calendar ?? null;
   const taskId = before?.id;
   const initial = before ?? EMPTY;
   const [fields, setFields] = useState<TaskFields>(initial);
@@ -111,6 +128,7 @@ function TaskEditor({ before, current, missing, tasksError }: { before?: Task; c
             </div>
           </div>
         ) : null}
+        {current && !missing ? <AgendaLine status={calendarStatus(current, calendar, taskPending.has(current.id))} name={calendar?.name ?? null} /> : null}
         <Field label="Titre" error={error}>
           <input
             ref={title}
@@ -158,6 +176,15 @@ function TaskEditor({ before, current, missing, tasksError }: { before?: Task; c
               onChange={([next]) => next && setFields({ ...fields, slot: { ...slot, durationMin: Number(next) } })}
             />
           </div>
+        ) : null}
+        {slot ? (
+          <p className="field-hint">
+            {!calendar
+              ? 'Choisis un agenda dans les Réglages pour l’y ajouter.'
+              : authStatus === 'connected'
+                ? `Elle sera ajoutée à l’agenda « ${calendar.name} ».`
+                : `Elle sera ajoutée à l’agenda « ${calendar.name} » dès qu’un téléphone connecté à Google sera en ligne.`}
+          </p>
         ) : null}
         {slot ? <button type="button" className="button" onClick={() => setDate('')}>Retirer du planning</button> : null}
         <div className="field">

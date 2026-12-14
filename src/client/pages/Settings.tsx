@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { signOut } from '../auth.ts';
+import { CalendarSettings } from '../calendar/CalendarSettings.tsx';
 import { Field, Layout } from '../components.tsx';
 import { createAisle, renameAisle, useData } from '../data.ts';
 import { confirmAction } from '../feedback.ts';
@@ -215,6 +216,8 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
           Ajouter
         </button>
       </form>
+
+      <CalendarSettings householdId={householdId} email={user.email} />
 
       <h2 className="section-title">Compte</h2>
       <p>{user.email}</p>

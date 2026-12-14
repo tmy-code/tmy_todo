@@ -1436,3 +1436,34 @@ body:has(.quick-add) .toast-host {
 .list li > a .chip {
   margin-left: 8px;
 }
+
+/* Google Agenda (Réglages, Tâches) */
+.calendar-section .choice-chip {
+  height: auto;
+  min-height: 48px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.calendar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.calendar-disconnect {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.chip-calendar {
+  color: var(--text-2);
+  background: var(--elevated);
+}
+
+.banner .button {
+  margin-top: 8px;
+}

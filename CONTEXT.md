@@ -12,7 +12,8 @@ The app is in French; code uses the English names on the right. Use the French w
 | Je m’en occupe | `claimedBy` | The member who took this task. A member can take it or release it. |
 | Fait | `done` | A completed task, kept in the collapsed section until cleared. |
 | Effacer les tâches faites | `clearDoneTasks` | Removes completed tasks from the list, with Undo. |
-| Agenda du foyer | `household.calendar` | Optional shared calendar reserved for future synchronisation. |
+| Agenda du foyer | `household.calendar` | The shared Google agenda that planned tasks are sent to, chosen in Réglages > Google Agenda. Each phone connects its own Google account. |
+| Google Agenda | `CalendarAuth`, `calendar/sync.ts` | One-way sync of planned tasks (app to agenda), run from the phones. Done tasks stay as « ✓ … », grey. « Agenda en attente » marks a task not sent yet. |
 | Liste | `list`, `onList` | The shopping list: the articles to buy now. An article is "on the list" when `onList` is true. |
 | Article | `item` (`Item`) | Something that can be bought. The memory of all articles is kept, so it can be added again in two taps. |
 | Articles (the memory) | `items` | Every article ever created, on the list or not. |
