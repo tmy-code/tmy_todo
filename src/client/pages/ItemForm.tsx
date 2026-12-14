@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { EVERYONE, forWhomOptions } from '../../shared/for-whom.ts';
 import { todayKey } from '../../shared/priority.ts';
 import type { ItemFields, ShopKind } from '../../shared/types.ts';
 import { ChoiceChips, confirmDelete, Field, FormError, ItemThumb, Layout, NotFound } from '../components.tsx';
-import { addToList, createShop, deleteItem, loadPhoto, removeFromList, restoreItem, saveItem, undoAddToList, useData, type PhotoChange } from '../data.ts';
+import { addToList, createShop, deleteItem, loadPhoto, removeFromList, restoreItem, saveItem, undoAddToList, useData, writeContext, type PhotoChange } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { setLeaveGuard, pickPhoto } from '../native.ts';
 import { Icon } from '../icons.tsx';
@@ -11,14 +12,15 @@ import { goBack } from '../router.ts';
 
 type SavedPhoto = { status: 'none' } | { status: 'loading' } | { status: 'ready'; src: string } | { status: 'unavailable' };
 
-const EMPTY: ItemFields = { name: '', brand: '', quantity: '', note: '', aisleId: null, shopIds: [], urgent: false, dueDate: null };
+const EMPTY: ItemFields = { name: '', brand: '', quantity: '', note: '', aisleId: null, shopIds: [], urgent: false, dueDate: null, forWhom: null };
 
 /** Creates an article (`itemId` null) or edits one: tapping an article anywhere opens this form. */
 export function ItemForm({ itemId }: { itemId: string | null }) {
-  const { items, shops, aisles } = useData();
+  const { items, shops, aisles, household } = useData();
+  const forWhomChoices = forWhomOptions(household, writeContext().uid);
   const item = itemId ? items.find((i) => i.id === itemId) : undefined;
   const initial: ItemFields = item
-    ? { name: item.name, brand: item.brand, quantity: item.quantity, note: item.note, aisleId: item.aisleId, shopIds: item.shopIds, urgent: item.urgent, dueDate: item.dueDate }
+    ? { name: item.name, brand: item.brand, quantity: item.quantity, note: item.note, aisleId: item.aisleId, shopIds: item.shopIds, urgent: item.urgent, dueDate: item.dueDate, forWhom: item.forWhom }
     : EMPTY;
   const [fields, setFields] = useState<ItemFields>(initial);
   const [photo, setPhoto] = useState<PhotoChange | undefined>(undefined);
@@ -55,6 +57,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
       fields.shopIds.join() !== start.current.shopIds.join() ||
       fields.urgent !== start.current.urgent ||
       fields.dueDate !== start.current.dueDate ||
+      fields.forWhom !== start.current.forWhom ||
       (newShop !== null && newShop.name.trim() !== ''));
 
   useEffect(() => {
@@ -171,6 +174,18 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
             enterKeyHint="next"
           />
         </Field>
+
+        <div className="field">
+          <span className="field-label">Pour qui</span>
+          <ChoiceChips
+            label="Pour qui"
+            options={forWhomChoices}
+            // A person removed from the household since: the article is shown as for everyone.
+            value={[forWhomChoices.some((o) => o.value === fields.forWhom) ? (fields.forWhom as string) : EVERYONE]}
+            onChange={(v) => set('forWhom', v[0] && v[0] !== EVERYONE ? v[0] : null)}
+          />
+          <span className="field-hint">Gardé pour la prochaine fois.</span>
+        </div>
 
         <div className="field">
           <span className="field-label">Photo</span>

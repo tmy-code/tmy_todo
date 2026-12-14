@@ -11,6 +11,8 @@ export interface Household {
   createdBy: string;
   schemaVersion: 1;
   calendar?: HouseholdCalendar | null;
+  /** People of the household without an account (a child…), `{id: prénom}`. Missing in older documents. */
+  otherNames?: Record<string, string>;
 }
 
 export interface HouseholdCalendar {
@@ -107,6 +109,9 @@ export interface Item {
   urgent: boolean;
   /** "À acheter avant le": a local date `YYYY-MM-DD`, or null. Missing in older documents (read as null). */
   dueDate: string | null;
+  /** "Pour qui": a member uid or an `otherNames` id; null for everyone. Kept from one time on the list to the next.
+   *  Missing in older documents (read as null). */
+  forWhom: string | null;
   useCount: number;
   lastBoughtAt: number | null;
   createdAt: number;
@@ -124,4 +129,4 @@ export interface Photo {
   updatedAt: number;
 }
 
-export type ItemFields = Pick<Item, 'name' | 'brand' | 'quantity' | 'note' | 'aisleId' | 'shopIds' | 'urgent' | 'dueDate'>;
+export type ItemFields = Pick<Item, 'name' | 'brand' | 'quantity' | 'note' | 'aisleId' | 'shopIds' | 'urgent' | 'dueDate' | 'forWhom'>;

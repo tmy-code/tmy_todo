@@ -1,6 +1,6 @@
 import { shopSections } from '../../shared/shop-view.ts';
 import type { Item } from '../../shared/types.ts';
-import { ItemThumb, Layout, NotFound, PriorityChips } from '../components.tsx';
+import { ForWhomChip, ItemThumb, Layout, NotFound, PriorityChips } from '../components.tsx';
 import { finishShopping, setChecked, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
 import { pluriel } from '../format.ts';
@@ -49,6 +49,7 @@ export function ShopView({ shopId }: { shopId: string }) {
                     <span className="item-text">
                       <span className="item-name">{item.name}</span>
                       {item.brand || item.quantity ? <span className="item-sub">{[item.brand, item.quantity].filter(Boolean).join(' · ')}</span> : null}
+                      <ForWhomChip forWhom={item.forWhom} />
                       <PriorityChips item={item} />
                       {item.note ? <span className="item-note">{item.note}</span> : null}
                     </span>

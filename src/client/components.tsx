@@ -1,7 +1,8 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { forWhomLabel } from '../shared/for-whom.ts';
 import { dueLabel, todayKey } from '../shared/priority.ts';
 import type { Item, Shop } from '../shared/types.ts';
-import { dismissWriteError, useData } from './data.ts';
+import { dismissWriteError, useData, writeContext } from './data.ts';
 import { confirmAction, dismissToast, useFeedback } from './feedback.ts';
 import { formatCount } from './format.ts';
 import { Icon, type IconName } from './icons.tsx';
@@ -279,6 +280,20 @@ export function PriorityChips({ item }: { item: Pick<Item, 'urgent' | 'dueDate' 
     <span className="chip-row">
       {item.urgent ? <span className="chip chip-urgent">Urgent</span> : null}
       {due ? <span className={`chip chip-due-${due.tone}`}>{due.text}</span> : null}
+    </span>
+  );
+}
+
+/** "Pour qui": "Moi", a first name, or nothing when the article is for everyone. */
+export function ForWhomChip({ forWhom }: { forWhom: string | null }) {
+  const { household } = useData();
+  const label = forWhomLabel(forWhom, household, writeContext().uid);
+  if (!label) return null;
+  return (
+    <span className="chip-row">
+      <span className="chip chip-for">
+        <Icon name="user" /> {label}
+      </span>
     </span>
   );
 }

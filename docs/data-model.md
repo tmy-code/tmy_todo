@@ -5,7 +5,7 @@ All data lives in Firestore. Everything of a household is under `households/{hid
 | Path | Fields |
 |---|---|
 | `users/{uid}` | `householdId` |
-| `households/{hid}` | `name`, `memberUids[]`, `memberNames{uid: prénom}`, `invitedEmails[]` (lower case), `createdAt`, `createdBy`, `schemaVersion: 1`, optional `calendar` (null or `{id, name, setBy, setAt}`) |
+| `households/{hid}` | `name`, `memberUids[]`, `memberNames{uid: prénom}`, `invitedEmails[]` (lower case), `createdAt`, `createdBy`, `schemaVersion: 1`, optional `calendar` (null or `{id, name, setBy, setAt}`), optional `otherNames{id: prénom}` (people without an account, at most 10) |
 | `households/{hid}/tasks/{id}` | `Task`: `title`, `note`, `place`, `slot`, `dueDate`, `claimedBy`, `claimedAt`, `done`, `doneAt`, `doneBy`, `deletedAt`, optional `purgeAfter`, `calendarRev`, `calendarSyncedRev`, `calendarEvent`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` |
 | `households/{hid}/aisles/{id}` | `Aisle`: `name`, `defaultOrder`, `createdAt`, `updatedAt` |
 | `households/{hid}/shops/{id}` | `Shop`: `name`, `kind`, `aisleOrder` (aisle ids), `sortOrder`, `archived`, `createdAt`, `updatedAt` |
@@ -18,6 +18,7 @@ Rules of thumb:
 - `photoVersion` on the item is 0 when there is no photo and otherwise only ever goes up; it is always above the previous value (the client uses the larger of "previous + 1" and the current time in seconds), so a photo cached on a phone can never look current by accident.
 - An item with no shop (`shopIds` empty) is available in every shop.
 - `urgent` (boolean) and `dueDate` (local date `YYYY-MM-DD` or null) belong to the item's current time on the list: "Terminer les courses" and removing it from the list clear them, Annuler restores them. Documents written before they existed have neither field; the client reads them as `false` and `null`.
+- `forWhom` (« Pour qui ») is a member uid, an `otherNames` id, or null for everyone. Unlike `urgent`, it stays on the item from one time on the list to the next. Older documents lack it (read as null); an id no longer in the household also shows as everyone. Older clients ignore both fields and, writing only the fields they change, never clear them.
 - Joining a household: the household document lists `invitedEmails`; the invited person, signed in with that verified email, appends their uid to `memberUids` and removes their own email in one transaction. Nothing else is allowed (see the rules tests).
 
 ## Shared tasks

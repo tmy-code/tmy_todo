@@ -1,4 +1,4 @@
-import { arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, limit, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, deleteField, doc, getDoc, getDocs, limit, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { reportWriteError } from './data.ts';
 import { db } from './firebase.ts';
 import { seedDocs } from '../shared/seed.ts';
@@ -99,4 +99,15 @@ export function inviteEmail(hid: string, email: string): void {
 
 export function cancelInvite(hid: string, email: string): void {
   updateDoc(doc(db, 'households', hid), { invitedEmails: arrayRemove(email.toLowerCase()) }).catch(reportWriteError);
+}
+
+/** Adds a person without an account (a child…), who can then be chosen in "Pour qui". */
+export function addOtherPerson(hid: string, name: string): void {
+  const id = doc(collection(db, 'households', hid, 'items')).id;
+  updateDoc(doc(db, 'households', hid), { [`otherNames.${id}`]: name.trim() }).catch(reportWriteError);
+}
+
+/** Removes that person; their articles then show as for everyone. */
+export function removeOtherPerson(hid: string, id: string): void {
+  updateDoc(doc(db, 'households', hid), { [`otherNames.${id}`]: deleteField() }).catch(reportWriteError);
 }
