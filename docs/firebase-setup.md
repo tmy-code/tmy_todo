@@ -18,7 +18,7 @@ Do these once, in order. Nothing here is automated: the Firebase project, the ke
    - into GitHub, for each of the five: `gh variable set VITE_FIREBASE_API_KEY --repo tmy-code/tmy_todo` (it asks for the value).
 
    These are public client values, not secrets (the security rules protect the data), but they stay out of git.
-9. **Security rules.** `npx firebase-tools login`, then `npx firebase-tools use --add` (writes the gitignored `.firebaserc`), then `npm run deploy:rules`. Redeploy whenever `firestore.rules` changes.
+9. **Security rules.** `npx firebase-tools login`, then `npx firebase-tools use --add` (writes the gitignored `.firebaserc`), then `npm run deploy:rules` (from the main checkout or any worktree of it: the script reads the main checkout's `.firebaserc`). Redeploy whenever `firestore.rules` changes.
 10. **API key restriction** (recommended). Google Cloud console > APIs & Services > Credentials > "Browser key (auto created by Firebase)" > API restrictions: Identity Toolkit API, Token Service API, Cloud Firestore API, Firebase Installations API.
 11. **Backup service account** (the nightly export to the NAS, ADR 0004).
     1. Google Cloud console > IAM & Admin > Service accounts > create `tmy-todo-backup` with the role **Cloud Datastore Viewer** (`roles/datastore.viewer`) and nothing else.

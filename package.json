@@ -10,10 +10,12 @@
     "dev": "vite",
     "build": "vite build",
     "build:android": "vite build --mode android && cap sync android",
+    "build:apk": "node scripts/build-apk.mjs",
     "typecheck": "tsc --noEmit",
+    "typecheck:backup": "tsc --noEmit -p backup",
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore --project demo-tmy-todo \"vitest run --config vitest.rules.config.ts\"",
-    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes"
+    "deploy:rules": "node scripts/deploy-rules.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "8.7.0",

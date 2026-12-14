@@ -1,0 +1,3 @@
+# Capacitor rewrites these on every `cap sync` with LF endings: keep them LF in the working tree so a sync changes nothing.
+android/app/capacitor.build.gradle text eol=lf
+android/capacitor.settings.gradle text eol=lf
