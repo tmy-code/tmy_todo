@@ -859,14 +859,17 @@ h2.section-title {
   list-style: none;
 }
 
-/* A grid item never grows wider than its column, so a long shop name wraps inside its card instead of overflowing. */
+/* A grid item never grows wider than its column, so a long shop name stays inside its card instead of overflowing. */
 .shop-grid > li {
   min-width: 0;
 }
 
+/* One line each: a long shop name ends with "…" so every card of a row keeps the same height. */
 .shop-button > span {
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .shop-button {
@@ -877,6 +880,7 @@ h2.section-title {
   gap: 2px;
   min-height: 64px;
   width: 100%;
+  height: 100%;
   padding: 10px 16px;
   border-radius: 12px;
   text-align: left;
