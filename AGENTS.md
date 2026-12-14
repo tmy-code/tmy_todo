@@ -13,6 +13,12 @@ A shared shopping list and tasks for a household of two, on two Android phones (
 | [docs/adr/](docs/adr/) | Changing the backend (Firebase, no server), photos, the Android app or the NAS backup |
 | [docs/firebase-setup.md](docs/firebase-setup.md) | Setting up Firebase, the signing key, the phones or the backup key (owner steps) |
 
+## Commands
+
+- `npm run typecheck` (app and tests; must be clean) and `npm run typecheck:backup` (the NAS exporter; needs `npm ci --prefix backup` first).
+- `npm test` (unit tests, about 2 s), `npm run test:rules` (security rules on the emulator).
+- `npm run deploy:rules`: owner step, before merging a rules change. Works from a worktree: it uses the main checkout's `.firebaserc`.
+
 ## Language and tone
 
 The app is French only. Every screen speaks to the user as **"tu"** (not "vous"): "Vérifie la connexion, puis réessaie.", "Ta liste est vide." Strings are written inline in the components. Dates and numbers go through `Intl` with `fr-FR`. Code identifiers are English; the glossary in `CONTEXT.md` maps the French words.
@@ -44,7 +50,7 @@ The owner is not technical and relies on these rules being followed in every com
 
 The phones use a sideloaded Android app (ADR 0002): Capacitor wraps the React screens, bundled in the APK. Android-only behaviour lives in `src/client/native.ts`.
 
-- Build: `npm run build:android` (screens into `dist/android`, then `cap sync`), then `./gradlew assembleDebug` in `android/` with `JAVA_HOME` on a **JDK 21**. It needs `.env.local` and `android/app/google-services.json` to sign in; without them the build works and the app shows "Configuration Firebase absente".
+- Build: `npm run build:apk` (screens, `cap sync`, then `gradlew assembleDebug`; it finds JDK 21 and the Android SDK itself, in any checkout or worktree). `npm run build:android` alone only builds the screens and syncs. `cap sync` leaves no diff: `.gitattributes` keeps its two gradle files LF. It needs `.env.local` and `android/app/google-services.json` to sign in; without them the build works and the app shows "Configuration Firebase absente".
 - Test on the owner's phone over USB with `adb` (no emulator). The **debug** keystore SHA-1 and SHA-256 must be registered in the Firebase Android app, like the release ones (`docs/firebase-setup.md`), or Google sign-in fails. A debug and a release build have different signatures: uninstall one before installing the other, and let the app sync first, or unsent changes are lost.
 - Google Calendar (ADR 0006): the native plugin `CalendarAuth` (`android/app/src/main/java/com/tmycode/calendarauth/`) gets the access token through Google's `AuthorizationClient`; `src/client/calendar/` holds the Calendar calls (`api.ts`), the phone's connection (`auth.ts`) and the sync (`sync.ts`); `src/shared/calendar-event.ts` decides what each task needs. It works with the OAuth clients of `docs/firebase-setup.md` step 13 and only in the Android app.
 - In-app updates (ADR 0005): the updater lives in `src/client/updater/` and `android/app/src/main/java/com/tmycode/updater/`. Debug builds never update themselves. Each release must keep the `tmy_todo-1.N.apk` and `tmy_todo-1.N.apk.sha256` assets. **PR titles are written in French**, because they become the release notes the owner reads in the app.

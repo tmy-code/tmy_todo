@@ -21,9 +21,10 @@ jobs:
             package-lock.json
             backup/package-lock.json
       - run: npm ci
-      # The backup exporter has its own package; the type check needs its types.
-      - run: npm ci --prefix backup
       - run: npm run typecheck
+      # The backup exporter has its own package and tsconfig; its type check needs its own install.
+      - run: npm ci --prefix backup
+      - run: npm run typecheck:backup
       - run: npm test
       - run: npm run build
       # The security rules are the only access control: test them on the Firestore emulator (needs Java).
