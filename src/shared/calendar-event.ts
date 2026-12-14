@@ -1,5 +1,5 @@
 import { addDaysIso, addMinutesLocal } from './local-date.ts';
-import type { CalendarEventRef, HouseholdCalendar, Task } from './types.ts';
+import type { CalendarEventRef, AgendaRef, Task } from './types.ts';
 
 // What a planned task looks like in Google Agenda, and what the sync must do for a task (ADR 0006). Pure: no network.
 
@@ -90,7 +90,7 @@ export function needsSync(t: Task, pending: boolean): boolean {
 }
 
 /** What to do for this task, or null when nothing can be done yet (no agenda chosen). */
-export function planSync(t: Task, calendar: HouseholdCalendar | null, timeZone: string): SyncAction | null {
+export function planSync(t: Task, calendar: AgendaRef | null, timeZone: string): SyncAction | null {
   if (t.deletedAt !== null) {
     if (!calendar && !t.calendarEvent) return { kind: 'purge' };
     const target = t.calendarEvent ?? { calendarId: calendar!.id, eventId: eventIdFor(t.id) };

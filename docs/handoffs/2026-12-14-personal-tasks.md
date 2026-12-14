@@ -1,5 +1,5 @@
 # Personal tasks ("Pour moi seul")
-From: Claude Code   Branch: claude/personal-tasks   Last commit: 2c7c7eb (= origin/main, nothing built yet)
+From: Claude Code   Branch: claude/personal-tasks   Handoff commit: 114a6e4
 
 ## Goal
 A member can create tasks only they see (enforced by `firestore.rules`), synced to their own Google agenda chosen in Réglages.
@@ -8,8 +8,10 @@ and "State" below says so. Do **not** open the PR, merge, or run `npm run deploy
 (manifest-reviewer, ux-reviewer), opens the PR, and the owner deploys the rules before the merge.
 
 ## State
-- Design done by the `architect` agent; the owner approved it with the three recommendations below.
-- No code written yet. Branch `claude/personal-tasks` starts at origin/main 2c7c7eb (release 1.42: calendar sync, ADR 0006).
+- Built all 15 steps on `claude/personal-tasks` and included them in this handoff commit for review. Personal tasks have owner-only rules, a combined task list, separate agenda settings and independent sync. A later household agenda conflict pauses personal sync.
+- Verification passed on 2026-12-14. Typecheck was clean, 195 tests passed (including 17 backup tests), and 36 Firestore emulator tests passed. Added a backup test script so the separate backup command runs the same 17 tests.
+- Android bundle and Gradle debug APK built from a clean source copy without local Firebase configuration. The APK is for compilation checks only. Manifest and UX reviews passed after fixes.
+- Still pending with Claude Code and the owner: review, rules deployment before release, and S25 checks with Firebase configured. No PR, merge or rules deployment in this handoff.
 
 ## Decisions (owner, 2026-12-14)
 - Personal tasks are invisible to the other member (rules, not UI filters).

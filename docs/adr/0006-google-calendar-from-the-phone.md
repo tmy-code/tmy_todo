@@ -33,3 +33,4 @@ A task with a date (its `slot`) appears as an event in the household's Google ag
 - Calendar sync only exists in the Android app; the web build says so in Réglages.
 - The app adds `com.google.android.gms:play-services-auth` and the plugin `com.tmycode.calendarauth.CalendarAuthPlugin`, registered by hand in `MainActivity` like the updater.
 - If Google changes the unverified-app rules, the fallback is to submit the consent screen for verification (the Calendar scopes are sensitive, not restricted).
+- Personal tasks and their per-member agenda: ADR 0007.

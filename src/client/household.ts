@@ -3,7 +3,7 @@ import { reportWriteError, writeContext } from './data.ts';
 import { db } from './firebase.ts';
 import { seedDocs } from '../shared/seed.ts';
 import { bumpOpenPlannedTasks } from './task-data.ts';
-import type { Household, HouseholdCalendar } from '../shared/types.ts';
+import type { AgendaRef, Household, HouseholdCalendar } from '../shared/types.ts';
 
 export const HOUSEHOLD_KEY = 'tmy_todo.householdId';
 
@@ -122,5 +122,12 @@ export function renameMember(hid: string, uid: string, name: string): void {
 export function setHouseholdCalendar(hid: string, cal: Omit<HouseholdCalendar, 'setBy' | 'setAt'> | null): void {
   const calendar: HouseholdCalendar | null = cal ? { id: cal.id, name: cal.name, setBy: writeContext().uid, setAt: Date.now() } : null;
   updateDoc(doc(db, 'households', hid), { calendar }).catch(reportWriteError);
-  if (calendar) bumpOpenPlannedTasks();
+  if (calendar) bumpOpenPlannedTasks('household');
+}
+
+export function setPersonalCalendar(cal: AgendaRef | null): void {
+  const { uid } = writeContext();
+  const personalCalendar = cal ? { id: cal.id, name: cal.name, setAt: Date.now() } : null;
+  updateDoc(doc(db, 'users', uid), { personalCalendar }).catch(reportWriteError);
+  if (cal) bumpOpenPlannedTasks('personal');
 }

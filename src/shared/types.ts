@@ -15,9 +15,20 @@ export interface Household {
   otherNames?: Record<string, string>;
 }
 
-export interface HouseholdCalendar {
+export type TaskScope = 'household' | 'personal';
+
+/** What the sync needs of an agenda. */
+export interface AgendaRef {
   id: string;
   name: string;
+}
+
+/** "Mon agenda perso", in users/{uid}. Only its owner reads or writes it. */
+export interface PersonalCalendar extends AgendaRef {
+  setAt: number;
+}
+
+export interface HouseholdCalendar extends AgendaRef {
   setBy: string;
   setAt: number;
 }
@@ -60,10 +71,16 @@ export interface Task {
   updatedBy: string;
 }
 
+/** Client-only: a task with its source collection. The scope is never stored. */
+export interface ScopedTask extends Task {
+  scope: TaskScope;
+}
+
 export type TaskFields = Pick<Task, 'title' | 'note' | 'place' | 'slot' | 'dueDate'>;
 
 export interface UserDoc {
   householdId: string;
+  personalCalendar?: PersonalCalendar | null;
 }
 
 export interface Aisle {

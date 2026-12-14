@@ -5,7 +5,7 @@ import type { CalendarEventRef, HouseholdCalendar, Task } from '../../shared/typ
 import { TOAST_MS } from '../feedback.ts';
 import { CalendarApiError, createCalendarApi, type CalendarApi } from './api.ts';
 import { CalendarAuthError } from './auth.ts';
-import { nextRetryDelay, runSyncPass, type SyncDeps } from './sync.ts';
+import { nextRetryDelay, runScopes, runSyncPass, type ScopeRun, type SyncDeps } from './sync.ts';
 
 vi.mock('../data.ts', () => ({ getDataState: () => ({}), subscribeData: () => () => {}, writeContext: () => ({ hid: 'h1', uid: 'u1' }) }));
 vi.mock('../native.ts', () => ({ isAndroidApp: true, onAppResume: () => () => {} }));
@@ -227,5 +227,59 @@ describe('nextRetryDelay', () => {
     expect(nextRetryDelay(new Map(), NOW)).toBeNull();
     const waiting = new Map([['a', { until: NOW + 60_000 }], ['b', { until: NOW + 30_000 }], ['c', { until: NOW - 5 }]]);
     expect(nextRetryDelay(waiting, NOW)).toBe(30_000);
+  });
+});
+
+describe('runScopes', () => {
+  function pair() {
+    const { d, api } = deps();
+    const shared: ScopeRun = { scope: 'household', tasks: [planned('t1')], calendar: cal, pending: new Set(), backoff: new Map() };
+    const personal: ScopeRun = {
+      scope: 'personal', tasks: [planned('t1')], calendar: { id: 'cal-p', name: 'Perso' }, pending: new Set(), backoff: new Map(),
+    };
+    return { shared, personal, api, common: { ...d, markSynced: vi.fn(async () => {}), purge: vi.fn() } };
+  }
+
+  it('uses the personal agenda and records the revision on the personal task', async () => {
+    const { personal, common, api } = pair();
+    await runScopes([personal], common);
+    const ref = { calendarId: 'cal-p', eventId: eventIdFor('t1') };
+    expect(api.upsertEvent).toHaveBeenCalledWith('tok', ref, expect.anything(), false);
+    expect(common.markSynced).toHaveBeenCalledWith('personal', 't1', 2, ref);
+  });
+
+  it.each(['consent', 'offline'] as const)('propagates %s to personal without running it', async (blocked) => {
+    const { shared, personal, common, api } = pair();
+    common.token = vi.fn().mockRejectedValue(new CalendarAuthError(blocked === 'consent' ? 'consent-required' : 'failed'));
+    const result = await runScopes([personal, shared], common);
+    expect(result.household?.blocked).toBe(blocked);
+    expect(result.personal?.blocked).toBe(blocked);
+    expect(common.token).toHaveBeenCalledTimes(1);
+    expect(api.upsertEvent).not.toHaveBeenCalled();
+  });
+
+  it('continues with personal after a household access error', async () => {
+    const { shared, personal, common, api } = pair();
+    api.upsertEvent.mockRejectedValueOnce(new CalendarApiError('noAccess', 403, null));
+    const result = await runScopes([personal, shared], common);
+    expect(result.household?.blocked).toBe('noAccess');
+    expect(result.personal?.acted).toBe(1);
+  });
+
+  it('skips missing agendas and never sends personal tasks to the household agenda', async () => {
+    const { shared, personal, common, api } = pair();
+    expect(await runScopes([{ ...shared, calendar: null }], common)).toEqual({});
+    const result = await runScopes([shared, { ...personal, calendar: cal }], common);
+    expect(result.personal).toBeUndefined();
+    expect(api.upsertEvent).toHaveBeenCalledTimes(1);
+    expect(common.markSynced).toHaveBeenCalledWith('household', 't1', 2, expect.anything());
+  });
+
+  it('does not delay a personal task with the same id as a backed-off household task', async () => {
+    const { shared, personal, common } = pair();
+    shared.backoff.set('t1', { until: NOW + 1000, attempts: 1 });
+    const result = await runScopes([shared, personal], common);
+    expect(result.household?.acted).toBe(0);
+    expect(result.personal?.acted).toBe(1);
   });
 });

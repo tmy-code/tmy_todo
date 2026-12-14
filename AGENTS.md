@@ -27,8 +27,8 @@ The phones talk only to Firebase (Spark plan: Authentication with Google, Firest
 - **Never `await` a Firestore write in the UI.** Offline, its promise only resolves once the server answers. Fire the write, let the live listener show the result, and send the `.catch` to `reportWriteError` (`src/client/data.ts` does this for every write).
 - Never use `serverTimestamp()`: timestamps are client epoch milliseconds, so they work offline.
 - Write only the changed fields (`updateDoc` with a patch), never a full `setDoc` over an existing document, so two phones editing different fields do not overwrite each other.
-- Quotas to keep in mind (Spark): 50 000 reads and 20 000 writes a day, 1 GiB stored, 10 GiB a month of egress. Five live listeners (household, items, shops, aisles, tasks). Photos are read on demand, cache first.
-- Calendar sync (ADR 0006) runs on the phones only. Every change that affects an event raises `calendarRev` with `increment(1)`, never read-then-write; the sync marks it done by writing `calendarSyncedRev`. The Calendar access token lives in memory only: never in Firestore, localStorage or the logs. Event ids come from `eventIdFor`, never random.
+- Quotas to keep in mind (Spark): 50 000 reads and 20 000 writes a day, 1 GiB stored, 10 GiB a month of egress. Seven live listeners (household, items, shops, aisles, shared tasks, user document, personal tasks). Photos are read on demand, cache first.
+- Calendar sync (ADR 0006) runs on the phones only. Personal tasks go to the member's own agenda (ADR 0007). Every change that affects an event raises `calendarRev` with `increment(1)`, never read-then-write; the sync marks it done by writing `calendarSyncedRev`. The Calendar access token lives in memory only: never in Firestore, localStorage or the logs. Event ids come from `eventIdFor`, never random.
 - Photos: a small thumbnail lives in the item document, the full photo in its own `photos/{itemId}` document (ADR 0003). Limits are checked in the code (`src/shared/image-budget.ts`) and in the rules.
 
 ## This repository is public: no personal data, no secrets

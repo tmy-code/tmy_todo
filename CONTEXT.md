@@ -5,14 +5,16 @@ The app is in French; code uses the English names on the right. Use the French w
 | On screen (French) | In code | Meaning |
 |---|---|---|
 | Courses | `Home`, `/` | The shopping list and shops to visit. The app opens here. |
-| Tâche | `task` (`Task`) | Something for either member of the household to do. |
+| Tâche | `task` (`Task`) | A shared task for either household member or a personal task. |
+| « Pour moi seul », Perso | `scope: 'personal'`, `users/{uid}/tasks` | Only its creator sees it in the app. Planned tasks go to their own agenda. |
+| Mon agenda perso | `users/{uid}.personalCalendar` | The member’s own agenda, chosen in Réglages and synced only from their phone. |
 | Quand, Planifier | `slot` | A date, optionally with a local time and duration. No time means all day. |
 | Lieu | `place` | Free text for where to do the task. |
 | Échéance, À faire avant le | `dueDate` | A task deadline independent of its planned date. |
 | Je m’en occupe | `claimedBy` | The member who took this task. A member can take it or release it. |
 | Fait | `done` | A completed task, kept in the collapsed section until cleared. |
 | Effacer les tâches faites | `clearDoneTasks` | Removes completed tasks from the list, with Undo. |
-| Agenda du foyer | `household.calendar` | The shared Google agenda that planned tasks are sent to, chosen in Réglages > Google Agenda. Each phone connects its own Google account. |
+| Agenda du foyer | `household.calendar` | The shared Google agenda that planned shared tasks are sent to, chosen in Réglages > Google Agenda. Each phone connects its own Google account. |
 | Google Agenda | `CalendarAuth`, `calendar/sync.ts` | One-way sync of planned tasks (app to agenda), run from the phones. Done tasks stay as « ✓ … », grey. « Agenda en attente » marks a task not sent yet. |
 | Liste | `list`, `onList` | The shopping list: the articles to buy now. An article is "on the list" when `onList` is true. |
 | Article | `item` (`Item`) | Something that can be bought. The memory of all articles is kept, so it can be added again in two taps. |
@@ -20,7 +22,7 @@ The app is in French; code uses the English names on the right. Use the French w
 | Magasin | `shop` (`Shop`) | A place to buy: physique (`kind: 'store'`) or en ligne (`kind: 'online'`). |
 | Rayon | `aisle` (`Aisle`) | A section of a shop (Fruits et légumes, Surgelés…). |
 | Ordre des rayons | `aisleOrder` | The order in which a given shop's aisles are walked. Set per shop. |
-| Foyer | `household` | The two people who share the list. All data belongs to a household. |
+| Foyer | `household` | The two people who share the list. Both members see shared tasks. |
 | Coché, Acheté | `checked` | An article ticked in a shop while shopping. |
 | Urgent | `urgent` | An article to buy first: shown with a red chip, at the top of its aisle. Cleared once bought or taken off the list. |
 | À acheter avant le, échéance | `dueDate` | A date (`YYYY-MM-DD`) by which to buy the article. Overdue or within two days, it goes to the top of its aisle like an urgent one. Cleared like `urgent`. |

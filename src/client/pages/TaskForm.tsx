@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { addDaysIso } from '../../shared/local-date.ts';
 import { slotEquals } from '../../shared/task-actions.ts';
 import { calendarStatus, visibleTasks, type CalendarStatus } from '../../shared/task-view.ts';
-import type { Task, TaskFields } from '../../shared/types.ts';
+import type { ScopedTask, TaskFields } from '../../shared/types.ts';
 import { useCalendarAuth } from '../calendar/auth.ts';
 import { ChoiceChips, Field, FormError, Layout, NotFound } from '../components.tsx';
 import { useData, writeContext } from '../data.ts';
@@ -10,7 +10,7 @@ import { confirmAction, showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
 import { setLeaveGuard } from '../native.ts';
 import { goBack, navigate } from '../router.ts';
-import { claimTask, createTask, deleteTask, saveTask } from '../task-data.ts';
+import { agendaFor, claimTask, createTask, deleteTask, isTaskPending, saveTask, scopedTasks } from '../task-data.ts';
 import { claimLabel, useToday } from './Tasks.tsx';
 
 const EMPTY: TaskFields = { title: '', place: '', note: '', slot: null, dueDate: null };
@@ -22,9 +22,11 @@ const DURATIONS = [
 ];
 
 /** Where the task stands in Google Agenda, under the heading of the screen. */
-function AgendaLine({ status, name }: { status: CalendarStatus; name: string | null }) {
+function AgendaLine({ status, name, personal }: { status: CalendarStatus; name: string | null; personal: boolean }) {
   let text: string | null = null;
-  if (status === 'noCalendar') text = 'Aucun agenda choisi. Va dans Réglages, section Google Agenda.';
+  if (status === 'noCalendar') text = personal
+    ? 'Aucun agenda perso choisi. Va dans Réglages, section Google Agenda.'
+    : 'Aucun agenda choisi. Va dans Réglages, section Google Agenda.';
   else if (name && status === 'waiting') text = `En attente d’envoi à l’agenda « ${name} »`;
   else if (name && status === 'synced') text = `Dans l’agenda « ${name} »`;
   if (!text) return null;
@@ -36,8 +38,9 @@ function AgendaLine({ status, name }: { status: CalendarStatus; name: string | n
 }
 
 export function TaskForm({ taskId }: { taskId: string | null }) {
-  const { tasks, tasksError } = useData();
-  const task = taskId ? visibleTasks(tasks).find((t) => t.id === taskId) : undefined;
+  const data = useData();
+  const tasksError = data.tasksError ?? data.personalTasksError;
+  const task = taskId ? visibleTasks(scopedTasks(data)).find((t) => t.id === taskId) : undefined;
   // The cache can be empty before the first live result. Only open the editor with a real snapshot.
   const [before, setBefore] = useState(task);
   if (!before && task) setBefore(task);
@@ -45,14 +48,18 @@ export function TaskForm({ taskId }: { taskId: string | null }) {
     if (tasksError) return <Layout title="Modifier la tâche" back="/taches" entry><FormError error={tasksError} /></Layout>;
     return <NotFound task />;
   }
-  return <TaskEditor before={before} current={task} missing={!!before && !task && !tasksError} tasksError={tasksError} />;
+  return <TaskEditor before={before} current={task?.scope === before?.scope ? task : undefined} />;
 }
 
 /** Creates a task, or edits one: tapping a task in the list opens this form. `current` is its live copy, for the immediate actions. */
-function TaskEditor({ before, current, missing, tasksError }: { before?: Task; current?: Task; missing: boolean; tasksError: string | null }) {
-  const { household, taskPending } = useData();
+function TaskEditor({ before, current }: { before?: ScopedTask; current?: ScopedTask }) {
+  const data = useData();
+  const { household } = data;
+  const [personal, setPersonal] = useState(before?.scope === 'personal');
+  const tasksError = personal ? data.personalTasksError : data.tasksError;
+  const missing = !!before && !current && !tasksError;
   const { status: authStatus } = useCalendarAuth();
-  const calendar = household?.calendar ?? null;
+  const calendar = agendaFor(personal ? 'personal' : 'household', data);
   const taskId = before?.id;
   const initial = before ?? EMPTY;
   const [fields, setFields] = useState<TaskFields>(initial);
@@ -64,7 +71,7 @@ function TaskEditor({ before, current, missing, tasksError }: { before?: Task; c
   const today = useToday();
   const { uid } = writeContext();
   const { slot } = fields;
-  const dirty = claim || fields.title !== initial.title || fields.note !== initial.note || fields.place !== initial.place
+  const dirty = (!before && personal) || claim || fields.title !== initial.title || fields.note !== initial.note || fields.place !== initial.place
     || fields.dueDate !== initial.dueDate || !slotEquals(slot, initial.slot);
 
   useEffect(() => {
@@ -94,13 +101,14 @@ function TaskEditor({ before, current, missing, tasksError }: { before?: Task; c
       saveTask(before, fields);
       goBack('/taches');
     } else {
-      createTask(fields, claim);
+      if (personal) createTask(fields, false, 'personal');
+      else createTask(fields, claim);
       navigate('/taches', { replace: true });
     }
   }
 
   /** Immediate, with an undo toast: whatever was typed goes with the task. */
-  function remove(task: Task) {
+  function remove(task: ScopedTask) {
     deleted.current = true;
     setLeaveGuard(null);
     const { undo } = deleteTask(task);
@@ -117,7 +125,9 @@ function TaskEditor({ before, current, missing, tasksError }: { before?: Task; c
             Cette tâche a été supprimée pendant ta saisie. Tu peux enregistrer tes modifications dans une nouvelle tâche.
           </p>
         ) : null}
-        {current && !missing ? (
+        {personal && before ? (
+          <p className="field-hint"><Icon name="user" /> Tâche perso : visible seulement par toi.</p>
+        ) : current && !missing ? (
           <div className="field">
             <h2 className="field-label">Qui</h2>
             <div className="list-status">
@@ -128,7 +138,7 @@ function TaskEditor({ before, current, missing, tasksError }: { before?: Task; c
             </div>
           </div>
         ) : null}
-        {current && !missing ? <AgendaLine status={calendarStatus(current, calendar, taskPending.has(current.id))} name={calendar?.name ?? null} /> : null}
+        {current && !missing ? <AgendaLine personal={personal} status={calendarStatus(current, calendar, isTaskPending(current, data))} name={calendar?.name ?? null} /> : null}
         <Field label="Titre" error={error}>
           <input
             ref={title}
@@ -144,6 +154,20 @@ function TaskEditor({ before, current, missing, tasksError }: { before?: Task; c
             }}
           />
         </Field>
+        {!taskId ? (
+          <div className="field">
+            <div className="choice-chips">
+              <button type="button" className="choice-chip" aria-pressed={personal} onClick={() => {
+                setPersonal(!personal);
+                setClaim(false);
+              }}>
+                {personal ? <Icon name="check" /> : null}
+                Pour moi seul
+              </button>
+            </div>
+            {personal ? <p className="field-hint">Visible seulement par toi, jamais par l’autre membre du foyer.</p> : null}
+          </div>
+        ) : null}
         <div className="field">
           <h2 className="field-label">Quand</h2>
           <ChoiceChips
@@ -179,7 +203,13 @@ function TaskEditor({ before, current, missing, tasksError }: { before?: Task; c
         ) : null}
         {slot ? (
           <p className="field-hint">
-            {!calendar
+            {personal ? (
+              !calendar
+                ? 'Choisis ton agenda perso dans les Réglages pour l’y ajouter.'
+                : authStatus === 'connected'
+                  ? `Elle sera ajoutée à ton agenda « ${calendar.name} ».`
+                  : `Elle sera ajoutée à ton agenda « ${calendar.name} » quand ce téléphone sera connecté à Google.`
+            ) : !calendar
               ? 'Choisis un agenda dans les Réglages pour l’y ajouter.'
               : authStatus === 'connected'
                 ? `Elle sera ajoutée à l’agenda « ${calendar.name} ».`
@@ -209,7 +239,7 @@ function TaskEditor({ before, current, missing, tasksError }: { before?: Task; c
         ) : (
           <button type="button" className="button" onClick={() => setNoteOpen(true)}>Ajouter une note</button>
         )}
-        {!taskId ? (
+        {!taskId && !personal ? (
           <div className="choice-chips">
             <button type="button" className="choice-chip" aria-pressed={claim} onClick={() => setClaim(!claim)}>
               {claim ? <Icon name="check" /> : null}

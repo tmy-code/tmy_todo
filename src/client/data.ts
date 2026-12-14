@@ -8,6 +8,7 @@ import {
   setDoc,
   updateDoc,
   writeBatch,
+  type CollectionReference,
   type DocumentData,
   type QuerySnapshot,
   type Unsubscribe,
@@ -15,7 +16,7 @@ import {
 import { useSyncExternalStore } from 'react';
 import { addToListPatch, checkPatch, finishPatch, finishTargets, newItem, removeFromListPatch, restorePatch } from '../shared/list-actions.ts';
 import { collator, normalize } from '../shared/text.ts';
-import type { Aisle, Household, Item, ItemFields, Photo, Shop, ShopKind, Task } from '../shared/types.ts';
+import type { Aisle, Household, Item, ItemFields, PersonalCalendar, Photo, Shop, ShopKind, Task } from '../shared/types.ts';
 import { db } from './firebase.ts';
 
 export interface SyncInfo {
@@ -32,6 +33,10 @@ export interface DataState {
   tasks: Task[];
   taskPending: ReadonlySet<string>;
   tasksError: string | null;
+  personalTasks: Task[];
+  personalPending: ReadonlySet<string>;
+  personalTasksError: string | null;
+  personalCalendar: PersonalCalendar | null;
   sync: SyncInfo;
   writeError: string | null;
   /** What went wrong while reading, when `status` is 'error'. */
@@ -54,6 +59,10 @@ const EMPTY: DataState = {
   tasks: [],
   taskPending: new Set(),
   tasksError: null,
+  personalTasks: [],
+  personalPending: new Set(),
+  personalTasksError: null,
+  personalCalendar: null,
   sync: { tone: 'syncing', pending: 0 },
   writeError: null,
   error: null,
@@ -64,8 +73,8 @@ const listeners = new Set<() => void>();
 let hid: string | null = null;
 let uid = '';
 let unsubs: Unsubscribe[] = [];
-const INITIAL_READY = { household: false, items: false, shops: false, aisles: false, tasks: false };
-const INITIAL_PENDING = { household: 0, items: 0, shops: 0, aisles: 0, tasks: 0 };
+const INITIAL_READY = { household: false, items: false, shops: false, aisles: false, tasks: false, user: false, personalTasks: false };
+const INITIAL_PENDING = { household: 0, items: 0, shops: 0, aisles: 0, tasks: 0, user: 0, personalTasks: 0 };
 let ready = { ...INITIAL_READY };
 let pendingDocs = { ...INITIAL_PENDING };
 let fromCache = false;
@@ -79,7 +88,7 @@ function emit(patch: Partial<DataState>): void {
 }
 
 function recomputeSync(): void {
-  const pending = pendingDocs.household + pendingDocs.items + pendingDocs.shops + pendingDocs.aisles + pendingDocs.tasks;
+  const pending = Object.values(pendingDocs).reduce((sum, count) => sum + count, 0);
   const cacheOnly = fromCache && Date.now() - cacheSince >= CACHE_GRACE_MS;
   const tone: SyncInfo['tone'] = !online || cacheOnly ? 'offline' : pending > 0 ? 'syncing' : 'synced';
   if (tone !== state.sync.tone || pending !== state.sync.pending) emit({ sync: { tone, pending } });
@@ -98,9 +107,13 @@ function readError(code: string): string {
   return 'Les données ne se chargent pas. Vérifie la connexion internet, puis réessaie.';
 }
 
-function listen(col: 'items' | 'shops' | 'aisles' | 'tasks', apply: (snap: QuerySnapshot<DocumentData>) => void): Unsubscribe {
+function listen(
+  col: 'items' | 'shops' | 'aisles' | 'tasks' | 'personalTasks',
+  ref: CollectionReference,
+  apply: (snap: QuerySnapshot<DocumentData>) => void,
+): Unsubscribe {
   return onSnapshot(
-    collection(db, 'households', hid!, col),
+    ref,
     { includeMetadataChanges: true },
     (snap) => {
       pendingDocs[col] = snap.docs.filter((d) => d.metadata.hasPendingWrites).length;
@@ -114,20 +127,22 @@ function listen(col: 'items' | 'shops' | 'aisles' | 'tasks', apply: (snap: Query
       recomputeSync();
     },
     (error) => {
-      if (col !== 'tasks') return emit({ status: 'error', error: readError(error.code) });
-      // Older rules may still deny tasks. Shopping must remain available.
-      pendingDocs.tasks = 0;
-      const tasksError = error.code === 'permission-denied'
+      if (col !== 'tasks' && col !== 'personalTasks') return emit({ status: 'error', error: readError(error.code) });
+      // Older rules may still deny one collection. Keep shopping and the other tasks available.
+      pendingDocs[col] = 0;
+      const denied = col === 'tasks'
         ? 'Les tâches sont indisponibles pour ce foyer. Réessaie plus tard.'
-        : readError(error.code);
-      emit({ tasksError, taskPending: new Set() });
-      markReady('tasks');
+        : 'Tes tâches perso sont indisponibles pour le moment. Réessaie plus tard.';
+      const message = error.code === 'permission-denied' ? denied : readError(error.code);
+      if (col === 'tasks') emit({ tasks: [], tasksError: message, taskPending: new Set() });
+      else emit({ personalTasks: [], personalTasksError: message, personalPending: new Set() });
+      markReady(col);
       recomputeSync();
     },
   );
 }
 
-/** Starts the live listeners for the household: its document, items, shops, aisles and tasks. */
+/** Starts seven live listeners: household, items, shops, aisles, shared tasks, user and personal tasks. */
 export function startData(householdId: string, userId: string): void {
   stopData();
   hid = householdId;
@@ -144,26 +159,47 @@ export function startData(householdId: string, userId: string): void {
       },
       (error) => emit({ status: 'error', error: readError(error.code) }),
     ),
-    listen('items', (snap) => {
+    onSnapshot(
+      doc(db, 'users', userId),
+      { includeMetadataChanges: true },
+      (snap) => {
+        pendingDocs.user = snap.metadata.hasPendingWrites ? 1 : 0;
+        emit({ personalCalendar: snap.data()?.personalCalendar ?? null });
+        markReady('user');
+        recomputeSync();
+      },
+      () => {
+        pendingDocs.user = 0;
+        emit({ personalCalendar: null });
+        markReady('user');
+        recomputeSync();
+      },
+    ),
+    listen('items', col('items'), (snap) => {
       // Documents written before "urgent", the due date and "Pour qui" lack those fields.
       const items = snap.docs.map((d) => ({ urgent: false, dueDate: null, forWhom: null, ...(d.data() as Partial<Item>), id: d.id }) as Item);
       items.sort((a, b) => collator.compare(a.name, b.name));
       emit({ items });
     }),
-    listen('shops', (snap) => {
+    listen('shops', col('shops'), (snap) => {
       const shops = snap.docs.map((d) => ({ ...(d.data() as Omit<Shop, 'id'>), id: d.id }));
       shops.sort((a, b) => a.sortOrder - b.sortOrder || collator.compare(a.name, b.name));
       emit({ shops });
     }),
-    listen('aisles', (snap) => {
+    listen('aisles', col('aisles'), (snap) => {
       const aisles = snap.docs.map((d) => ({ ...(d.data() as Omit<Aisle, 'id'>), id: d.id }));
       aisles.sort((a, b) => a.defaultOrder - b.defaultOrder || collator.compare(a.name, b.name));
       emit({ aisles });
     }),
-    listen('tasks', (snap) => {
+    listen('tasks', col('tasks'), (snap) => {
       const tasks = snap.docs.map((d) => ({ ...(d.data() as Omit<Task, 'id'>), id: d.id }));
       const taskPending = new Set(snap.docs.filter((d) => d.metadata.hasPendingWrites).map((d) => d.id));
       emit({ tasks, taskPending, tasksError: null });
+    }),
+    listen('personalTasks', collection(db, 'users', userId, 'tasks'), (snap) => {
+      const personalTasks = snap.docs.map((d) => ({ ...(d.data() as Omit<Task, 'id'>), id: d.id }));
+      const personalPending = new Set(snap.docs.filter((d) => d.metadata.hasPendingWrites).map((d) => d.id));
+      emit({ personalTasks, personalPending, personalTasksError: null });
     }),
   ];
   window.addEventListener('online', onNetwork);
@@ -222,7 +258,7 @@ function fire(promise: Promise<unknown>): void {
 
 export { fire as fireWrite };
 
-function col(name: 'items' | 'shops' | 'aisles' | 'photos') {
+function col(name: 'items' | 'shops' | 'aisles' | 'photos' | 'tasks') {
   return collection(db, 'households', hid!, name);
 }
 
