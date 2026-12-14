@@ -138,6 +138,7 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
       <button type="button" className="button button-block" onClick={() => void logout()}>
         Se déconnecter
       </button>
+      {/* Always last, in every app: the version is found at the same place. */}
       <UpdateSettings />
     </Layout>
   );
