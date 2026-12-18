@@ -1,4 +1,6 @@
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   doc,
   getDoc,
@@ -270,9 +272,10 @@ function findItem(id: string): Item | undefined {
   return state.items.find((i) => i.id === id);
 }
 
-/** Puts an item on the list. */
-export function addToList(itemId: string): void {
-  fire(updateDoc(itemRef(itemId), { ...addToListPatch(Date.now(), uid), useCount: increment(1) }));
+/** Puts an item on the list; with `addShopId`, also makes it available in that shop (added from its view). */
+export function addToList(itemId: string, addShopId?: string): void {
+  const shop = addShopId ? { shopIds: arrayUnion(addShopId) } : {};
+  fire(updateDoc(itemRef(itemId), { ...addToListPatch(Date.now(), uid), useCount: increment(1), ...shop }));
 }
 
 /** Creates an item known only by its name and puts it on the list. Returns its id. */
@@ -288,8 +291,9 @@ export function removeFromList(itemId: string): void {
 }
 
 /** Undoes "add to the list": off the list again, and not counted as a use. */
-export function undoAddToList(itemId: string): void {
-  fire(updateDoc(itemRef(itemId), { ...removeFromListPatch(Date.now(), uid), useCount: increment(-1) }));
+export function undoAddToList(itemId: string, addedShopId?: string): void {
+  const shop = addedShopId ? { shopIds: arrayRemove(addedShopId) } : {};
+  fire(updateDoc(itemRef(itemId), { ...removeFromListPatch(Date.now(), uid), useCount: increment(-1), ...shop }));
 }
 
 /** Puts an item back on the list exactly as it was (the Undo of removing it). */
