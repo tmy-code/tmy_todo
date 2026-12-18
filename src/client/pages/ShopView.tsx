@@ -6,6 +6,7 @@ import { showToast } from '../feedback.ts';
 import { pluriel } from '../format.ts';
 import { Icon } from '../icons.tsx';
 import { navigate } from '../router.ts';
+import { QuickAdd } from './QuickAdd.tsx';
 
 /** The list as seen in one shop: its aisles in the shop's order, one big tap per article to tick it. */
 export function ShopView({ shopId }: { shopId: string }) {
@@ -29,10 +30,7 @@ export function ShopView({ shopId }: { shopId: string }) {
       <p className="muted">{remaining === 0 ? 'Plus rien à acheter' : `${remaining} ${pluriel(remaining, 'restant', 'restants')}`}</p>
       {sections.length === 0 ? (
         <div className="empty">
-          <p>Rien à acheter ici. Ajoute des articles depuis l’accueil.</p>
-          <button type="button" className="button" onClick={() => navigate('/')}>
-            Retour à la liste
-          </button>
+          <p>Rien à acheter ici. Ajoute un article juste en dessous.</p>
         </div>
       ) : (
         sections.map((section) => (
@@ -63,12 +61,12 @@ export function ShopView({ shopId }: { shopId: string }) {
           </section>
         ))
       )}
-      <div className="sticky-actions">
+      <QuickAdd items={items} shopId={shopId}>
         {checkedHere === 0 ? <p className="hint">Coche les articles achetés</p> : null}
         <button type="button" className="button button-primary button-block" disabled={checkedHere === 0} onClick={finish}>
           Terminer les courses ({checkedHere})
         </button>
-      </div>
+      </QuickAdd>
     </Layout>
   );
 }

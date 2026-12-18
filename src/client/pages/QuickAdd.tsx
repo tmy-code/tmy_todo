@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { exactMatch, suggest } from '../../shared/search.ts';
+import { availableIn } from '../../shared/shop-view.ts';
 import type { Item } from '../../shared/types.ts';
 import { addToList, createItemOnList, deleteItem, undoAddToList } from '../data.ts';
 import { ItemThumb } from '../components.tsx';
+import { Icon } from '../icons.tsx';
 import { showToast } from '../feedback.ts';
 import { navigate } from '../router.ts';
 
@@ -53,8 +55,10 @@ export function useQuickAddInput() {
   return input;
 }
 
-/** The field at the bottom of the list: type, tap a suggestion, done. The best match sits nearest the thumb. */
-export function QuickAdd({ items }: { items: Item[] }) {
+/** The field at the bottom of the list: type, tap a suggestion, done. The best match sits nearest the thumb.
+ *  In a shop's view (`shopId`), an article kept for other shops is made available in this one too, so it shows up here.
+ *  `children` sit under the field (the shop view's "Terminer les courses"). */
+export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: string; children?: ReactNode }) {
   const [text, setText] = useState('');
   const input = useQuickAddInput();
   const offset = useKeyboardOffset();
@@ -66,8 +70,9 @@ export function QuickAdd({ items }: { items: Item[] }) {
     if (item.onList) {
       showToast(`${item.name} est déjà dans la liste`);
     } else {
-      addToList(item.id);
-      showToast(`${item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(item.id) }, refine(item.id));
+      const addShop = shopId && !availableIn(item, shopId) ? shopId : undefined;
+      addToList(item.id, addShop);
+      showToast(`${item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(item.id, addShop) }, refine(item.id));
     }
     done();
   }
@@ -117,7 +122,9 @@ export function QuickAdd({ items }: { items: Item[] }) {
         </ul>
       ) : null}
       <label className="field">
-        <span className="field-label">Ajouter un article</span>
+        <span className="field-label quick-add-label">
+          <Icon name="plus" /> Ajouter un article
+        </span>
         <input
           ref={input}
           type="text"
@@ -131,6 +138,7 @@ export function QuickAdd({ items }: { items: Item[] }) {
           placeholder="Lait, pain, œufs…"
         />
       </label>
+      {children ? <div className="quick-add-extra">{children}</div> : null}
     </form>
   );
 }

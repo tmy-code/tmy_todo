@@ -1088,18 +1088,50 @@ h2.section-title {
   color: var(--text-2);
 }
 
-/* The quick-add bar: sticky at the bottom of the list, above the tab bar. */
+/* The quick-add bar: sticky at the bottom of the list, above the tab bar. A raised panel of its own, so it reads
+   apart from the list it scrolls over. */
 .quick-add {
   position: sticky;
   bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   z-index: 4;
-  padding: 8px 0 8px;
-  background: var(--bg);
-  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding: 12px;
+  background: var(--elevated);
+  border: 1px solid var(--text-2);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -12px 24px var(--base);
 }
 
 .quick-add .field {
   margin: 0;
+}
+
+.quick-add-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quick-add-label svg {
+  width: 20px;
+  height: 20px;
+}
+
+.quick-add input {
+  background: var(--bg);
+}
+
+.quick-add-extra {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.quick-add-extra .hint {
+  margin: 0 0 8px;
+  text-align: center;
+  color: var(--text-2);
+  font-size: 0.9rem;
 }
 
 .suggestions {
@@ -1423,6 +1455,11 @@ body:has(.quick-add) .toast-host {
 
   body.quick-add-focused .quick-add {
     bottom: 0;
+  }
+
+  /* While typing, only the field and its suggestions stay above the keyboard. */
+  body.quick-add-focused .quick-add-extra {
+    display: none;
   }
 
 }
