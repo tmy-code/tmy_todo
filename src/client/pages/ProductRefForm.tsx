@@ -3,7 +3,7 @@ import { formatSince } from '../../shared/categories.ts';
 import { MAX_REFS, REF_NAME_MAX } from '../../shared/limits.ts';
 import { barcodeError, lastPurchase, refShopIds, refsForChoice } from '../../shared/product-refs.ts';
 import type { Item, ProductRef, RefOpinion } from '../../shared/types.ts';
-import { ChoiceChips, confirmDelete, Field, GuardedLink, Layout, NotFound } from '../components.tsx';
+import { ChoiceChips, confirmDelete, Field, GuardedLink, Layout, NotFound, SaveButton } from '../components.tsx';
 import { addProductRef, deleteProductRef, deletePurchase, recordPurchase, restoreProductRefs, updateProductRef, useData } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { formatDateTime } from '../format.ts';
@@ -234,11 +234,7 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
           </div>
         ) : null}
 
-        <div className="sticky-actions">
-          <button type="submit" className="button button-primary button-block" disabled={full || (barcode.trim() !== '' && bError !== null)}>
-            Enregistrer
-          </button>
-        </div>
+        <SaveButton disabled={full || (barcode.trim() !== '' && bError !== null)} />
 
         {existing ? (
           <div className="danger-zone">

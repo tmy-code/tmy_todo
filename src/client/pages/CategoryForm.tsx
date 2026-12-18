@@ -4,7 +4,7 @@ import { suggest } from '../../shared/search.ts';
 import { sameAisleMap } from '../../shared/shop-aisles.ts';
 import { collator } from '../../shared/text.ts';
 import type { ItemFields } from '../../shared/types.ts';
-import { confirmDelete, Field, Layout, NotFound } from '../components.tsx';
+import { confirmDelete, Field, Layout, NotFound, SaveButton } from '../components.tsx';
 import { addToList, deleteCategory, removeFromList, restoreItem, saveItem, setCategoryMembers, undoAddToList, useData } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { formatCount } from '../format.ts';
@@ -185,11 +185,7 @@ export function CategoryForm({ itemId }: { itemId: string | null }) {
           <textarea value={fields.note} onChange={(e) => set('note', e.target.value)} rows={3} />
         </Field>
 
-        <div className="sticky-actions">
-          <button type="submit" className="button button-primary button-block">
-            Enregistrer
-          </button>
-        </div>
+        <SaveButton />
 
         {itemId ? (
           <div className="danger-zone">

@@ -4,7 +4,7 @@ import { slotEquals } from '../../shared/task-actions.ts';
 import { calendarStatus, visibleTasks, type CalendarStatus } from '../../shared/task-view.ts';
 import type { ScopedTask, TaskFields } from '../../shared/types.ts';
 import { useCalendarAuth } from '../calendar/auth.ts';
-import { ChoiceChips, Field, FormError, Layout, NotFound } from '../components.tsx';
+import { ChoiceChips, Field, FormError, Layout, NotFound, SaveButton } from '../components.tsx';
 import { useData, writeContext } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
@@ -247,11 +247,7 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
             </button>
           </div>
         ) : null}
-        <div className="sticky-actions">
-          <button type="submit" className="button button-primary button-block" disabled={!!tasksError}>
-            {missing ? 'Enregistrer comme nouvelle tâche' : 'Enregistrer'}
-          </button>
-        </div>
+        <SaveButton disabled={!!tasksError}>{missing ? 'Enregistrer comme nouvelle tâche' : 'Enregistrer'}</SaveButton>
         {current && !missing ? (
           <div className="danger-zone">
             <button type="button" className="button button-danger button-block" onClick={() => remove(current)}>

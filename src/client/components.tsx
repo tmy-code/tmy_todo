@@ -9,6 +9,19 @@ import { Icon, type IconName } from './icons.tsx';
 import { leaveAllowed } from './native.ts';
 import { navigate, useRoute } from './router.ts';
 
+/** The save button of a form: it floats at the bottom of the screen, above the menu, so it is always in reach however long
+ * the form. Outside its form, pass the form's id. */
+export function SaveButton({ children = 'Enregistrer', disabled, form }: { children?: ReactNode; disabled?: boolean; form?: string }) {
+  return (
+    <div className="save-fab">
+      <button type="submit" form={form} className="button button-primary" disabled={disabled}>
+        <Icon name="check" />
+        {children}
+      </button>
+    </div>
+  );
+}
+
 /** A link that first asks the open screen whether it may be left (unsaved input), then goes there. */
 export function GuardedLink({ to, className, children, ...rest }: { to: string; className?: string; children: ReactNode } & { 'aria-label'?: string; 'aria-current'?: 'page' }) {
   function go(event: MouseEvent<HTMLAnchorElement>) {
@@ -35,7 +48,7 @@ export function Layout({
   back?: string;
   /** Sits right next to the page's name, for acting on what it names. */
   titleAction?: ReactNode;
-  /** A screen with typed input: on a phone the bottom menu is hidden so it does not cover the keyboard and the save button. */
+  /** A screen with typed input: no « Tâche » button in the top bar. On a phone the menu steps aside while a field is being typed in. */
   entry?: boolean;
   children: ReactNode;
 }) {
