@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Layout } from '../components.tsx';
 import { goBack } from '../router.ts';
 import { formatSize, progressPercent } from './release.ts';
-import { cancelDownload, checkNow, markPrompted, openInstallSettings, install, skipVersion, startDownload, useUpdater } from './store.ts';
+import { cancelDownload, checkNow, markPrompted, markSeen, openInstallSettings, install, skipVersion, startDownload, useUpdater } from './store.ts';
 import { ERROR_TEXT, UI, updateErrorText } from './texts.ts';
 import './updater.css';
 
@@ -16,6 +16,11 @@ export function UpdateScreen() {
   useEffect(() => {
     markPrompted();
   }, []);
+
+  // Shown here: the daily check will not send a notification about it.
+  useEffect(() => {
+    if (release) markSeen(release.version);
+  }, [release?.version]);
 
   // Opened with nothing known (a link, or a restart): look for the release.
   useEffect(() => {

@@ -70,6 +70,7 @@ public class AppUpdaterPlugin extends Plugin {
 
         final Context app = c.getApplicationContext();
         UpdateStore.EXECUTOR.execute(() -> UpdateDownloadReceiver.failStuckVerifying(app));
+        UpdateStore.EXECUTOR.execute(() -> UpdateCheckWorker.cancelIfInstalled(app, installedVersionName()));
 
         // The "ready" notification opened the app: remember it, and clear the action so a rotation does not fire it twice.
         if (getActivity() != null) {
@@ -371,6 +372,44 @@ public class AppUpdaterPlugin extends Plugin {
         call.resolve(out);
     }
 
+    /** Schedules the daily check while the app is closed (UpdateCheckWorker), with the texts of its notification. */
+    @PluginMethod
+    public void configureBackgroundCheck(PluginCall call) {
+        JSObject texts = call.getObject("texts", new JSObject());
+        try {
+            UpdateCheckWorker.configure(
+                getContext(),
+                call.getString("repo", ""),
+                call.getString("apkName", ""),
+                call.getString("skippedVersion", ""),
+                call.getString("seenVersion", ""),
+                texts == null ? new JSObject() : texts
+            );
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Cannot schedule the update check", "unknown");
+        }
+    }
+
+    /** Android's notification settings of the app, for when the permission was refused for good. */
+    @PluginMethod
+    public void openNotificationSettings(PluginCall call) {
+        Context c = getContext();
+        Intent intent;
+        if (Build.VERSION.SDK_INT >= 26) {
+            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName());
+        } else {
+            intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.getPackageName()));
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            c.startActivity(intent);
+            call.resolve();
+        } catch (ActivityNotFoundException e) {
+            call.reject("No settings screen", "unknown");
+        }
+    }
+
     @PluginMethod
     public void getNotificationPermission(PluginCall call) {
         call.resolve(permissionResult());
@@ -407,6 +446,16 @@ public class AppUpdaterPlugin extends Plugin {
         JSObject out = new JSObject();
         out.put("state", state);
         return out;
+    }
+
+    private String installedVersionName() {
+        try {
+            Context c = getContext();
+            String name = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+            return name == null ? "" : name;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
+        }
     }
 
     private long installedVersionCode() {

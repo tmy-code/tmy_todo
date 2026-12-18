@@ -1,5 +1,5 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import type { NotificationTexts } from './texts.ts';
+import type { BackgroundCheckTexts, NotificationTexts } from './texts.ts';
 
 // The typed binding of the native AppUpdater plugin (android/.../com/tmycode/updater). There is no web implementation: the
 // store never calls it when the app does not run on Android.
@@ -39,6 +39,16 @@ export interface AppUpdaterPlugin {
   openInstallSettings(): Promise<void>;
   install(): Promise<void>;
   takeInstallRequest(): Promise<{ requested: boolean }>;
+  /** Schedules the daily check while the app is closed; `seenVersion` is a version the app has shown itself. */
+  configureBackgroundCheck(o: {
+    repo: string;
+    /** The source of `UpdaterConfig.apkName` (a Java regex too). */
+    apkName: string;
+    skippedVersion: string;
+    seenVersion: string;
+    texts: BackgroundCheckTexts;
+  }): Promise<void>;
+  openNotificationSettings(): Promise<void>;
   getNotificationPermission(): Promise<{ state: NotificationPermission }>;
   requestNotificationPermission(): Promise<{ state: NotificationPermission }>;
   addListener(e: 'downloadStateChanged', f: (s: DownloadState) => void): Promise<PluginListenerHandle>;

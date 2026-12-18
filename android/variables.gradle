@@ -15,4 +15,5 @@ ext {
     cordovaAndroidVersion = '14.0.1'
     // Not named playServicesAuthVersion: the Firebase authentication plugin reads that name and would fail to build.
     calendarAuthPlayServicesVersion = '21.3.0'
+    workRuntimeVersion = '2.10.1'
 }
