@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AISLE_NAME_MAX, AISLES_PER_SHOP_MAX, aisleNameTaken, reorderedAisles, renamedAisle, withAisle, withoutAisle } from '../../shared/shop-aisles.ts';
 import type { ShopKind } from '../../shared/types.ts';
-import { Field, Layout, NotFound } from '../components.tsx';
+import { Field, Layout, NotFound, SaveButton } from '../components.tsx';
 import { getDataState, newAisleId, updateShop, useData } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
@@ -161,11 +161,7 @@ export function ShopSettings({ shopId }: { shopId: string }) {
         </button>
       </div>
 
-      <div className="sticky-actions">
-        <button type="submit" form="shop-form" className="button button-primary button-block" disabled={!changed || name.trim() === ''}>
-          Enregistrer
-        </button>
-      </div>
+      <SaveButton form="shop-form" disabled={!changed || name.trim() === ''} />
     </Layout>
   );
 }

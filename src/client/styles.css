@@ -752,28 +752,53 @@ textarea {
   letter-spacing: 0.02em;
 }
 
-/* Screens with typed input hide the bottom menu on a phone, so it does not sit on the keyboard and the save button. */
+/* While a field is being typed in, the bottom menu steps aside on a phone, so it does not sit on the keyboard: the save
+   button and the bars above the menu move down with it. */
 @media (max-width: 999px) {
-  .tabbar-entry {
+  body.typing {
+    --tabbar-h: 0px;
+  }
+
+  body.typing .tabbar {
     display: none;
   }
+}
 
-  body:has(.tabbar-entry) main {
-    padding-bottom: 32px;
-  }
+/* Above the save bar, so a message after an immediate action never hides its buttons. */
+body:has(.sticky-actions) .toast-host {
+  bottom: calc(var(--tabbar-h) + 96px + env(safe-area-inset-bottom));
+}
 
-  body:has(.tabbar-entry) .sticky-actions {
-    bottom: 0;
-  }
+/* The save button of a form floats at the bottom right of the page, just above the menu, and is always in view. */
+.save-fab {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom));
+  z-index: 4;
+  display: flex;
+  justify-content: flex-end;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 16px;
+  box-sizing: border-box;
+  /* Only the button takes taps: the page stays usable on either side of it. */
+  pointer-events: none;
+}
 
-  body:has(.tabbar-entry) .toast-host {
-    bottom: calc(16px + env(safe-area-inset-bottom));
-  }
+.save-fab .button {
+  pointer-events: auto;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--base) 60%, transparent);
+}
 
-  /* Above the save bar, so a message after an immediate action never hides Enregistrer. */
-  body:has(.tabbar-entry):has(.sticky-actions) .toast-host {
-    bottom: calc(96px + env(safe-area-inset-bottom));
-  }
+/* Room below the form, so its last field and the delete button can scroll clear of the save button. */
+body:has(.save-fab) main {
+  padding-bottom: calc(var(--tabbar-h) + 88px + env(safe-area-inset-bottom));
+}
+
+/* A message sits above the save button, never on it. */
+body:has(.save-fab) .toast-host {
+  bottom: calc(var(--tabbar-h) + 76px + env(safe-area-inset-bottom));
 }
 
 /* Wide screens: the menu moves into the top bar and the page grows. Phones keep the single column above. */
@@ -818,6 +843,11 @@ textarea {
   main {
     max-width: 960px;
     padding: 24px 24px 48px;
+  }
+
+  .save-fab {
+    max-width: 960px;
+    padding: 0 24px;
   }
 
   .quick-add {

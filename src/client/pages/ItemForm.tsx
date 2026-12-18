@@ -3,7 +3,7 @@ import { categoriesOf, isCategory, knownCategoryIds } from '../../shared/categor
 import { MAX_CATEGORY_IDS } from '../../shared/limits.ts';
 import { sameAisleMap } from '../../shared/shop-aisles.ts';
 import type { ItemFields } from '../../shared/types.ts';
-import { ChoiceChips, confirmDelete, Field, FormError, ItemThumb, Layout, NotFound } from '../components.tsx';
+import { ChoiceChips, confirmDelete, Field, FormError, ItemThumb, Layout, NotFound, SaveButton } from '../components.tsx';
 import { addToList, deleteItem, loadPhoto, removeFromList, restoreItem, saveItem, undoAddToList, useData, type PhotoChange } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { setLeaveGuard, pickPhoto } from '../native.ts';
@@ -248,11 +248,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
           )}
         </div>
 
-        <div className="sticky-actions">
-          <button type="submit" className="button button-primary button-block" disabled={preparing}>
-            Enregistrer
-          </button>
-        </div>
+        <SaveButton disabled={preparing} />
 
         {item ? (
           <ProductRefSection item={item} />
