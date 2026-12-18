@@ -3,6 +3,7 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
+import { BarcodeFormat, BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
 import { cancelConfirm } from './feedback.ts';
 import { navigate } from './router.ts';
 
@@ -68,6 +69,29 @@ export async function googleIdToken(): Promise<string> {
 export async function signOutNative(): Promise<void> {
   if (!isAndroidApp) return;
   await FirebaseAuthentication.signOut().catch(() => undefined);
+}
+
+/**
+ * Reads a product barcode with Google's ready-made scanner (on the phone, no camera permission, no online lookup).
+ * Null when the user cancels. Throws 'module-installing' while Google Play services downloads the scanner the first time.
+ */
+export async function scanBarcode(): Promise<string | null> {
+  if (!isAndroidApp) return null;
+  const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+  if (!available) {
+    void BarcodeScanner.installGoogleBarcodeScannerModule().catch(() => undefined);
+    throw new Error('module-installing');
+  }
+  try {
+    const { barcodes } = await BarcodeScanner.scan({
+      formats: [BarcodeFormat.Ean13, BarcodeFormat.Ean8, BarcodeFormat.UpcA, BarcodeFormat.UpcE, BarcodeFormat.Itf],
+    });
+    return barcodes[0]?.rawValue ?? null;
+  } catch (e) {
+    const text = e instanceof Error ? e.message : String(e);
+    if (/cancel/i.test(text)) return null;
+    throw e;
+  }
 }
 
 /** A picture from the camera or the gallery, or null when the user cancels. In the browser, a file chooser. */

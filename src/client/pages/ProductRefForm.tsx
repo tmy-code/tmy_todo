@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatSince } from '../../shared/categories.ts';
 import { MAX_REFS, REF_NAME_MAX } from '../../shared/limits.ts';
-import { barcodeError, lastPurchase, refShopIds, refsForChoice } from '../../shared/product-refs.ts';
+import { barcodeError, lastPurchase, normalizeBarcode, refShopIds, refsForChoice } from '../../shared/product-refs.ts';
 import type { Item, ProductRef, RefOpinion } from '../../shared/types.ts';
 import { ChoiceChips, confirmDelete, Field, GuardedLink, Layout, NotFound, SaveButton } from '../components.tsx';
 import { addProductRef, deleteProductRef, deletePurchase, recordPurchase, restoreProductRefs, updateProductRef, useData } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { formatDateTime } from '../format.ts';
 import { Icon } from '../icons.tsx';
-import { setLeaveGuard } from '../native.ts';
+import { isAndroidApp, scanBarcode, setLeaveGuard } from '../native.ts';
 import { goBack } from '../router.ts';
 
 /** "A plu" / "N’a pas plu": a word and a colour, never the colour alone. */
@@ -149,6 +149,24 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
     goBack(back);
   }
 
+  async function scan() {
+    try {
+      const code = await scanBarcode();
+      if (code === null) return;
+      if (barcodeError(code)) {
+        showToast('Ce code n’est pas un code-barres de produit.');
+        return;
+      }
+      setBarcode(normalizeBarcode(code));
+    } catch (e) {
+      if (e instanceof Error && e.message === 'module-installing') {
+        showToast('Le scanner s’installe. Réessaie dans un instant.');
+        return;
+      }
+      showToast('Le scan n’a pas marché. Tape les chiffres sous le code.');
+    }
+  }
+
   function removePurchase(at: number) {
     if (!item) return;
     const before: ProductRef[] = item.refs;
@@ -191,6 +209,13 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
         <Field label="Code-barres" error={barcode.trim() !== '' ? bError : null} hint="Facultatif. Les chiffres sous le code.">
           <input value={barcode} onChange={(e) => setBarcode(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={20} />
         </Field>
+        {isAndroidApp ? (
+          <div className="actions">
+            <button type="button" className="button" onClick={() => void scan()}>
+              <Icon name="camera" /> Scanner le code-barres
+            </button>
+          </div>
+        ) : null}
         <div className="field">
           <span className="field-label">Avis</span>
           <ChoiceChips
