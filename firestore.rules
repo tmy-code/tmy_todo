@@ -14,7 +14,7 @@ service cloud.firestore {
     }
 
     // Same, as the household will be once the whole write is applied: lets the batch that creates a household also write its
-    // first aisles and shops.
+    // first shops.
     function isMemberAfter(hid) {
       return signedIn()
         && request.auth.uid in getAfter(/databases/$(database)/documents/households/$(hid)).data.memberUids;
@@ -142,15 +142,21 @@ service cloud.firestore {
 
     // Every new household collection must be explicitly allowed here.
     match /households/{hid}/{coll}/{id} {
+      // 'aisles' is legacy, read-only for older apps; remove once both phones run the per-shop version.
       allow read: if isMember(hid) && coll in ['items', 'photos', 'shops', 'aisles', 'tasks'];
 
       allow write: if isMemberAfter(hid) && coll in ['items', 'photos', 'shops', 'aisles', 'tasks']
         && (coll != 'tasks' || request.method == 'delete' || validTask(request.resource.data))
+        // Legacy household-wide rayons: older apps still read them; only the cleanup deletes them.
+        && (coll != 'aisles' || request.method == 'delete')
+        && (coll != 'shops' || request.method == 'delete'
+          || (request.resource.data.get('aisles', []) is list && request.resource.data.get('aisles', []).size() <= 60))
         && (coll != 'items' || request.method == 'delete'
           || (request.resource.data.name is string
             && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80
             && request.resource.data.shopIds is list && request.resource.data.shopIds.size() <= 20
             && (request.resource.data.thumb == null || request.resource.data.thumb.size() <= 16000)
+            && request.resource.data.get('aisleByShop', {}) is map && request.resource.data.get('aisleByShop', {}).size() <= 50
             && (request.resource.data.get('forWhom', null) == null
               || (request.resource.data.forWhom is string && request.resource.data.forWhom.size() <= 128))))
         && (coll != 'photos' || request.method == 'delete'

@@ -31,6 +31,7 @@ beforeEach(async () => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'households/h1'), household);
     await setDoc(doc(db, 'households/h1/items/i1'), item);
+    await setDoc(doc(db, 'households/h1/aisles/a0'), { name: 'Ancien rayon' });
     await setDoc(doc(db, 'households/h2'), { ...household, memberUids: ['carol'], invitedEmails: [], createdBy: 'carol' });
     await setDoc(doc(db, 'households/h2/items/i2'), item);
   });
@@ -47,6 +48,7 @@ describe('a non-member', () => {
     await assertFails(getDoc(doc(db, 'households/h1')));
     await assertFails(getDoc(doc(db, 'households/h1/items/i1')));
     await assertFails(getDocs(collection(db, 'households/h1/items')));
+    await assertFails(getDocs(collection(db, 'households/h1/aisles')));
     await assertFails(setDoc(doc(db, 'households/h1/items/new'), item));
     await assertFails(updateDoc(doc(db, 'households/h1'), { name: 'Pirate' }));
     await assertFails(updateDoc(doc(db, 'households/h1'), { memberUids: ['alice', 'mallory'] }));
@@ -66,7 +68,34 @@ describe('a member', () => {
     await assertSucceeds(setDoc(doc(db, 'households/h1/items/new'), item));
     await assertSucceeds(updateDoc(doc(db, 'households/h1/items/i1'), { name: 'Lait entier' }));
     await assertSucceeds(setDoc(doc(db, 'households/h1/shops/s1'), { name: 'Leclerc' }));
-    await assertSucceeds(setDoc(doc(db, 'households/h1/aisles/a1'), { name: 'Frais' }));
+  });
+
+  it('can still read and delete the legacy household-wide rayons, but not write them', async () => {
+    const db = alice();
+    await assertSucceeds(getDocs(collection(db, 'households/h1/aisles')));
+    await assertFails(setDoc(doc(db, 'households/h1/aisles/a1'), { name: 'Frais' }));
+    await assertFails(updateDoc(doc(db, 'households/h1/aisles/a0'), { name: 'Autre' }));
+    await assertSucceeds(deleteDoc(doc(db, 'households/h1/aisles/a0')));
+  });
+
+  it("accepts a shop's rayons: a list of at most 60, or none", async () => {
+    const db = alice();
+    await assertSucceeds(setDoc(doc(db, 'households/h1/shops/s1'), { name: 'Leclerc', aisles: [{ id: 'r1', name: 'Frais' }] }));
+    await assertSucceeds(setDoc(doc(db, 'households/h1/shops/s2'), { name: 'Picard' }));
+    const sixty = Array.from({ length: 60 }, (_, i) => ({ id: `r${i}`, name: `Rayon ${i}` }));
+    await assertSucceeds(setDoc(doc(db, 'households/h1/shops/s3'), { name: 'Max', aisles: sixty }));
+    await assertFails(setDoc(doc(db, 'households/h1/shops/s4'), { name: 'Trop', aisles: [...sixty, { id: 'r60', name: 'Un de trop' }] }));
+    await assertFails(setDoc(doc(db, 'households/h1/shops/s5'), { name: 'Faux', aisles: 'x' }));
+  });
+
+  it("accepts an article's rayon per shop: a map of at most 50", async () => {
+    const db = alice();
+    await assertSucceeds(setDoc(doc(db, 'households/h1/items/r1'), { ...item, aisleByShop: { s1: 'r1' } }));
+    await assertSucceeds(setDoc(doc(db, 'households/h1/items/r2'), item));
+    const fifty = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`s${i}`, 'r1']));
+    await assertSucceeds(setDoc(doc(db, 'households/h1/items/r3'), { ...item, aisleByShop: fifty }));
+    await assertFails(setDoc(doc(db, 'households/h1/items/r4'), { ...item, aisleByShop: { ...fifty, s50: 'r1' } }));
+    await assertFails(setDoc(doc(db, 'households/h1/items/r5'), { ...item, aisleByShop: 'x' }));
   });
 
   it('can rename the household and edit invitations', async () => {
@@ -154,14 +183,22 @@ describe('household calendar', () => {
 });
 
 describe('creating a household', () => {
-  it('works with oneself as the only member, with its first aisles and shops in the same batch', async () => {
+  it('works with oneself as the only member, with its first shops in the same batch', async () => {
+    const db = mallory();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'households/new'), { ...household, memberUids: ['mallory'], invitedEmails: [], createdBy: 'mallory', memberNames: { mallory: 'M' } });
+    batch.set(doc(db, 'users/mallory'), { householdId: 'new' });
+    for (let i = 0; i < 4; i++) batch.set(doc(db, `households/new/shops/s${i}`), { name: `Magasin ${i}`, aisles: [] });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('is refused when the batch also writes legacy rayons', async () => {
     const db = mallory();
     const batch = writeBatch(db);
     batch.set(doc(db, 'households/new'), { ...household, memberUids: ['mallory'], invitedEmails: [], createdBy: 'mallory', memberNames: { mallory: 'M' } });
     batch.set(doc(db, 'users/mallory'), { householdId: 'new' });
     for (let i = 0; i < 13; i++) batch.set(doc(db, `households/new/aisles/a${i}`), { name: `Rayon ${i}` });
-    for (let i = 0; i < 4; i++) batch.set(doc(db, `households/new/shops/s${i}`), { name: `Magasin ${i}` });
-    await assertSucceeds(batch.commit());
+    await assertFails(batch.commit());
   });
 
   it('is refused when someone else is a member, or the creator is another person', async () => {

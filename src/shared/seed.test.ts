@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { seedDocs, SEED_AISLES, SEED_SHOPS } from './seed.ts';
+import { seedDocs, SEED_SHOPS } from './seed.ts';
 
 describe('seedDocs', () => {
   let n = 0;
-  const { aisles, shops } = seedDocs(1000, () => `id${n++}`);
+  const { shops } = seedDocs(1000, () => `id${n++}`);
 
-  it('creates every aisle and shop with a distinct id', () => {
-    expect(aisles).toHaveLength(SEED_AISLES.length);
+  it('creates every shop with a distinct id', () => {
     expect(shops).toHaveLength(SEED_SHOPS.length);
-    expect(new Set([...aisles, ...shops].map((d) => d.id)).size).toBe(aisles.length + shops.length);
+    expect(new Set(shops.map((d) => d.id)).size).toBe(shops.length);
   });
 
-  it('gives every shop all the aisles in their default order', () => {
-    const order = aisles.map((a) => a.id);
-    for (const shop of shops) expect(shop.aisleOrder).toEqual(order);
-    expect(aisles.map((a) => a.defaultOrder)).toEqual(aisles.map((_, i) => i));
+  it('gives every shop no rayons', () => {
+    for (const shop of shops) {
+      expect(shop.aisles).toEqual([]);
+      expect(shop.aisleOrder).toEqual([]);
+    }
   });
 
   it('numbers the shops and keeps the online one last', () => {

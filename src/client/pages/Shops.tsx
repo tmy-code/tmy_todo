@@ -17,7 +17,7 @@ export function KindToggle({ value, onChange }: { value: ShopKind; onChange: (ki
   );
 }
 
-/** The shops, to add one or open one to set the order of its aisles. */
+/** The shops, to add one or open one to set up its rayons. */
 export function Shops() {
   const { shops } = useData();
   const [adding, setAdding] = useState(false);

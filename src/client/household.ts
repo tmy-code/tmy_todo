@@ -50,13 +50,12 @@ export async function findHousehold(uid: string, email: string): Promise<Househo
   }
 }
 
-/** Creates the household with its first aisles and shops, in one batch that is sent when the connection allows. */
-/** Creates the household with its seed shops and aisles. Online only (like sign-in): it resolves once the server has the
+/** Creates the household with its seed shops. Online only (like sign-in): it resolves once the server has the
  *  household, so the live listeners never start before the security rules can see it (they would fail with permission-denied). */
 export async function createHousehold(uid: string, displayName: string): Promise<string> {
   const now = Date.now();
   const hid = doc(collection(db, 'households')).id;
-  const { aisles, shops } = seedDocs(now, () => doc(collection(db, 'households', hid, 'aisles')).id);
+  const { shops } = seedDocs(now, () => doc(collection(db, 'households', hid, 'shops')).id);
   const household: Household = {
     name: 'Notre foyer',
     memberUids: [uid],
@@ -69,7 +68,6 @@ export async function createHousehold(uid: string, displayName: string): Promise
   const batch = writeBatch(db);
   batch.set(doc(db, 'households', hid), household);
   batch.set(doc(db, 'users', uid), { householdId: hid });
-  for (const { id, ...aisle } of aisles) batch.set(doc(db, 'households', hid, 'aisles', id), aisle);
   for (const { id, ...shop } of shops) batch.set(doc(db, 'households', hid, 'shops', id), shop);
   await batch.commit();
   remember(uid, hid);

@@ -20,8 +20,12 @@ The app is in French; code uses the English names on the right. Use the French w
 | Article | `item` (`Item`) | Something that can be bought. The memory of all articles is kept, so it can be added again in two taps. |
 | Articles (the memory) | `items` | Every article ever created, on the list or not. |
 | Magasin | `shop` (`Shop`) | A place to buy: physique (`kind: 'store'`) or en ligne (`kind: 'online'`). |
-| Rayon | `aisle` (`Aisle`) | A section of a shop (Fruits et légumes, Surgelés…). |
-| Ordre des rayons | `aisleOrder` | The order in which a given shop's aisles are walked. Set per shop. |
+| Rayon | `aisle` (`ShopAisle`) | A section of one shop, set up in that shop's page (`Shop.aisles`). |
+| Ordre des rayons | `Shop.aisles` | The order of `Shop.aisles`: how that shop's rayons are walked. Set per shop. |
+| Rayon chez … | `aisleByShop` | An article's rayon in one shop (`shopId` to rayon id). |
+| Sans rayon | `NO_AISLE` | The section of the articles with no rayon (or a deleted one) in a shop. |
+| À acheter | `TO_BUY` | The single section of a shop that has no rayons. |
+| Effacer les anciens rayons | `clearLegacyAisles` | One-time cleanup of the old household-wide rayons. |
 | Foyer | `household` | The two people who share the list. Both members see shared tasks. |
 | Coché, Acheté | `checked` | An article ticked in a shop while shopping. |
 | Urgent | `urgent` | An article to buy first: shown with a red chip, at the top of its aisle. Cleared once bought or taken off the list. |

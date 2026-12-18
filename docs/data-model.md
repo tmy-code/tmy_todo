@@ -8,9 +8,9 @@ All data lives in Firestore. Everything of a household is under `households/{hid
 | `users/{uid}/tasks/{id}` | `Task` with the same fields as a shared task |
 | `households/{hid}` | `name`, `memberUids[]`, `memberNames{uid: prénom}`, `invitedEmails[]` (lower case), `createdAt`, `createdBy`, `schemaVersion: 1`, optional `calendar` (null or `{id, name, setBy, setAt}`), optional `otherNames{id: prénom}` (people without an account, at most 10) |
 | `households/{hid}/tasks/{id}` | `Task`: `title`, `note`, `place`, `slot`, `dueDate`, `claimedBy`, `claimedAt`, `done`, `doneAt`, `doneBy`, `deletedAt`, optional `purgeAfter`, `calendarRev`, `calendarSyncedRev`, `calendarEvent`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` |
-| `households/{hid}/aisles/{id}` | `Aisle`: `name`, `defaultOrder`, `createdAt`, `updatedAt` |
-| `households/{hid}/shops/{id}` | `Shop`: `name`, `kind`, `aisleOrder` (aisle ids), `sortOrder`, `archived`, `createdAt`, `updatedAt` |
-| `households/{hid}/items/{id}` | `Item`: the memory **and** the list state (`onList`, `checked`…), `thumb` at most 16 000 characters |
+| `households/{hid}/aisles/{id}` | Legacy household-wide rayons: read-only, emptied by the cleanup (older apps still listen to it) |
+| `households/{hid}/shops/{id}` | `Shop`: `name`, `kind`, `aisles` (`[{id, name}]` in walking order, at most 60), `aisleOrder` (legacy, always `[]`), `sortOrder`, `archived`, `createdAt`, `updatedAt` |
+| `households/{hid}/items/{id}` | `Item`: the memory **and** the list state (`onList`, `checked`…), `aisleByShop` (`{shopId: rayon id}`, at most 50), `aisleId` (legacy, always null), `thumb` at most 16 000 characters |
 | `households/{hid}/photos/{itemId}` | `Photo`: `version`, `data` (data URI, target about 140 000 characters, 300 000 at most), `width`, `height`, `updatedAt` |
 
 Rules of thumb:
@@ -22,9 +22,20 @@ Rules of thumb:
 - `forWhom` (« Pour qui ») is a member uid, an `otherNames` id, or null for everyone. Unlike `urgent`, it stays on the item from one time on the list to the next. Older documents lack it (read as null); an id no longer in the household also shows as everyone. Older clients ignore both fields and, writing only the fields they change, never clear them.
 - Joining a household: the household document lists `invitedEmails`; the invited person, signed in with that verified email, appends their uid to `memberUids` and removes their own email in one transaction. Nothing else is allowed (see the rules tests).
 
+## Rayons per shop
+
+A rayon belongs to one shop (`Shop.aisles`, in walking order); an item says its rayon in each shop with `aisleByShop`. Why an array on the shop document: one listener fewer, the order is free (the array order), one write per edit, and deleting a rayon needs no write on the items.
+
+- No seeding: a new shop (and a new household) has no rayons. A shop with no rayons shows its articles in one « À acheter » section.
+- A deleted rayon leaves stale ids in `aisleByShop`: they are read as « Sans rayon » (`NO_AISLE`), as is a missing entry. Nothing is rewritten.
+- Concurrent edits of the same shop's rayons on two phones: the last write wins.
+- Older apps: new items still get `aisleId: null` and the cleanup sets it to `null` (never deletes it), because the old form writes `undefined` when it is missing and Firestore rejects that. New shops still get `aisleOrder: []` (the old `effectiveAisleOrder` crashes without it). The rules keep READ access on `aisles`, and writing it is refused except deleting; an older app cannot create rayons any more.
+- One-time cleanup (Réglages > « Effacer les anciens rayons », shown only while old data exists): reads the old rayon documents from the server, shows a dialog with the counts (rayons, articles, magasins), then deletes the documents, sets `aisleId` to null on items and `aisleOrder` to `[]` on shops, in batches of at most 400. No Undo. A later change may remove the cleanup, the legacy fields and the `aisles` read rule once both phones run the per-shop version.
+- Quota: a rayon edit is one write on the shop document; the cleanup is a one-off burst of at most a few hundred writes.
+
 ## Shared tasks
 
-The seven live listeners cover the household, items, shops, aisles, shared tasks, the user document and personal tasks. A task read error leaves shopping available. Older clients ignore tasks and the optional calendar. The schema version stays 1.
+The six live listeners cover the household, items, shops, shared tasks, the user document and personal tasks. A task read error leaves shopping available. Older clients ignore tasks and the optional calendar. The schema version stays 1.
 
 - A planned `slot` is null or `{date, time, durationMin}`. Dates are local `YYYY-MM-DD`. A null time means the whole day. Timed tasks use local `HH:MM` and default to 60 minutes. A separate `dueDate` can exist without a slot. Either member can take over a task, leave a claim untouched or release it. Nobody can assign it to someone else.
 - Calendar sync (ADR 0006): a connected phone writes planned tasks to the household's Google agenda. New planned tasks start at revision 1, others at 0. Changes to title, note, place, slot, completion, individual deletion or restoration and a change of agenda use `increment(1)` on `calendarRev`. Claims and deadlines leave it unchanged. `calendarSyncedRev` starts at 0 and `calendarEvent` at null, then holds `{calendarId, eventId}` once an event was written. The phone that syncs a task sets `calendarSyncedRev` to the revision it read (a task edited meanwhile keeps a higher revision and syncs again) and `calendarEvent`; a task is waiting while `calendarRev > calendarSyncedRev` or while it is a tombstone. The event id is deterministic (`eventIdFor(taskId)`, `todo` + base32hex of the task id), so two phones never create two events. Choosing another agenda raises the revision of every open planned task. Nothing about the Google account or the access token is stored: the token lives in the app's memory, and a localStorage flag only remembers that this phone is connected.
