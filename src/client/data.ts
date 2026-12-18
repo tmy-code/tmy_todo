@@ -17,10 +17,13 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { useSyncExternalStore } from 'react';
-import { addToListPatch, checkPatch, finishPatch, finishTargets, newItem, removeFromListPatch, restorePatch } from '../shared/list-actions.ts';
+import { addToListPatch, checkPatch, chooseRefPatch, finishPatch, finishTargets, newCategory, newItem, removeFromListPatch, restorePatch } from '../shared/list-actions.ts';
+import { MAX_CATEGORY_IDS, REF_NAME_MAX } from '../shared/limits.ts';
+import { addRef, appendPurchase, normalizeBarcode, removePurchase, removeRef, updateRef } from '../shared/product-refs.ts';
+import { availableIn } from '../shared/shop-view.ts';
 import type { LegacyAislePlan } from '../shared/legacy-aisles.ts';
 import { collator, normalize } from '../shared/text.ts';
-import type { Household, Item, ItemFields, PersonalCalendar, Photo, Shop, ShopKind, Task } from '../shared/types.ts';
+import type { Household, Item, ItemFields, ItemKind, PersonalCalendar, Photo, ProductRef, RefOpinion, Shop, ShopKind, Task } from '../shared/types.ts';
 import { db } from './firebase.ts';
 
 export interface SyncInfo {
@@ -144,7 +147,7 @@ function listen(
   );
 }
 
-/** Starts six live listeners: household, items, shops, shared tasks, user and personal tasks. */
+/** Starts six live listeners (categories and product references live inside the items, ADR 0008): household, items, shops, shared tasks, user and personal tasks. */
 export function startData(householdId: string, userId: string): void {
   stopData();
   hid = householdId;
@@ -178,8 +181,8 @@ export function startData(householdId: string, userId: string): void {
       },
     ),
     listen('items', col('items'), (snap) => {
-      // Documents written before "urgent", the due date, "Pour qui" and the rayon per shop lack those fields.
-      const items = snap.docs.map((d) => ({ urgent: false, dueDate: null, forWhom: null, aisleByShop: {}, ...(d.data() as Partial<Item>), id: d.id }) as Item);
+      // Documents written before "urgent", the due date, "Pour qui", the rayon per shop, categories and references lack those fields.
+      const items = snap.docs.map((d) => ({ urgent: false, dueDate: null, forWhom: null, aisleByShop: {}, kind: 'article', categoryIds: [], refs: [], checkedRefId: null, ...(d.data() as Partial<Item>), id: d.id }) as Item);
       items.sort((a, b) => collator.compare(a.name, b.name));
       emit({ items });
     }),
@@ -326,7 +329,12 @@ export function finishShopping(shopId: string | null): { count: number; undo: ()
  * Creates (id null) or edits an item, optionally with a new photo or the photo removed. Only the changed fields are written, so
  * two phones editing different fields do not overwrite each other. Returns the item id.
  */
-export function saveItem(id: string | null, fields: ItemFields, photo: PhotoChange | undefined): string {
+export function saveItem(
+  id: string | null,
+  fields: ItemFields,
+  photo: PhotoChange | undefined,
+  opts?: { kind?: ItemKind; categoryIds?: { before: string[]; after: string[] } },
+): string {
   const now = Date.now();
   const itemId = id ?? doc(col('items')).id;
   const batch = writeBatch(db);
@@ -344,8 +352,20 @@ export function saveItem(id: string | null, fields: ItemFields, photo: PhotoChan
     photoFields = { thumb: null, photoVersion: 0 };
     batch.delete(photoRef);
   }
-  if (known) batch.update(itemRef(itemId), { ...base, ...photoFields });
-  else batch.set(itemRef(itemId), { ...newItem(fields.name, now, uid, false), ...base, ...photoFields });
+  const cats = opts?.categoryIds;
+  if (known) {
+    const added = cats ? cats.after.filter((c) => !cats.before.includes(c)) : [];
+    const removed = cats ? cats.before.filter((c) => !cats.after.includes(c)) : [];
+    // Only what changed, so two phones changing different categories do not undo each other.
+    let categoryFields: Record<string, unknown> = {};
+    if (added.length > 0 && removed.length === 0) categoryFields = { categoryIds: arrayUnion(...added) };
+    else if (removed.length > 0 && added.length === 0) categoryFields = { categoryIds: arrayRemove(...removed) };
+    else if (added.length > 0 && removed.length > 0 && cats) categoryFields = { categoryIds: cats.after };
+    batch.update(itemRef(itemId), { ...base, ...photoFields, ...categoryFields });
+  } else {
+    const fresh = opts?.kind === 'category' ? newCategory(fields.name, now, uid, false) : newItem(fields.name, now, uid, false);
+    batch.set(itemRef(itemId), { ...fresh, ...base, ...photoFields, categoryIds: cats ? cats.after : [] });
+  }
   fire(batch.commit());
   return itemId;
 }
@@ -430,4 +450,149 @@ export async function loadPhoto(itemId: string, version: number): Promise<string
   } catch {
     return null;
   }
+}
+
+/** Runs write operations in batches of at most BATCH_LIMIT, each batch fired. */
+function inBatches(ops: ((batch: ReturnType<typeof writeBatch>) => void)[]): void {
+  for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const op of ops.slice(i, i + BATCH_LIMIT)) op(batch);
+    fire(batch.commit());
+  }
+}
+
+/** Puts articles in or out of a category: `before` and `after` are the member article ids. Only the changed articles are written. */
+export function setCategoryMembers(categoryId: string, before: string[], after: string[]): void {
+  const now = Date.now();
+  const meta = { updatedAt: now, updatedBy: uid };
+  const added = after.filter((id) => !before.includes(id) && (findItem(id)?.categoryIds ?? []).length < MAX_CATEGORY_IDS);
+  const removed = before.filter((id) => !after.includes(id));
+  inBatches([
+    ...added.map((id) => (b: ReturnType<typeof writeBatch>) => b.update(itemRef(id), { categoryIds: arrayUnion(categoryId), ...meta })),
+    ...removed.map((id) => (b: ReturnType<typeof writeBatch>) => b.update(itemRef(id), { categoryIds: arrayRemove(categoryId), ...meta })),
+  ]);
+}
+
+/** Deletes a category; its articles stay and lose it from their `categoryIds`. */
+export function deleteCategory(categoryId: string): void {
+  const now = Date.now();
+  const members = state.items.filter((i) => (i.categoryIds ?? []).includes(categoryId));
+  inBatches([
+    (b) => b.delete(itemRef(categoryId)),
+    ...members.map((m) => (b: ReturnType<typeof writeBatch>) => b.update(itemRef(m.id), { categoryIds: arrayRemove(categoryId), updatedAt: now, updatedBy: uid })),
+  ]);
+}
+
+/** Creates an article, not on the list, already in a category. Returns its id. */
+export function createArticleInCategory(name: string, categoryId: string): string {
+  const id = doc(col('items')).id;
+  fire(setDoc(itemRef(id), { ...newItem(name, Date.now(), uid, false), categoryIds: [categoryId] }));
+  return id;
+}
+
+/**
+ * Picks articles of a category, in one batch. At home (`shopId` null) they go on the list, with the category's "Urgent" and date
+ * when they have none; in a shop they are ticked there (and made available in it). The category itself leaves the list at home
+ * or is ticked in the shop. The undo puts every document back as it was.
+ */
+export function chooseFromCategory(categoryId: string, articleIds: string[], shopId: string | null): { undo: () => void } {
+  const now = Date.now();
+  const category = findItem(categoryId);
+  const articles = articleIds.map((id) => findItem(id)).filter((a): a is Item => a !== undefined);
+  const writes: { before: Item; patch: Record<string, unknown>; undoExtra: Record<string, unknown> }[] = [];
+  for (const a of articles) {
+    const patch: Record<string, unknown> = {};
+    const undoExtra: Record<string, unknown> = {};
+    const adding = !a.onList;
+    if (adding) {
+      Object.assign(patch, addToListPatch(now, uid), { useCount: increment(1) });
+      undoExtra.useCount = increment(-1);
+    }
+    if (shopId === null) {
+      if (!adding) continue;
+      if (category?.urgent && !a.urgent) patch.urgent = true;
+      if (category?.dueDate && !a.dueDate) patch.dueDate = category.dueDate;
+    } else {
+      Object.assign(patch, checkPatch(true, shopId, now, uid));
+      if (!availableIn(a, shopId)) {
+        patch.shopIds = arrayUnion(shopId);
+        undoExtra.shopIds = arrayRemove(shopId);
+      }
+    }
+    writes.push({ before: a, patch, undoExtra });
+  }
+  if (category?.onList) {
+    const patch = shopId === null ? removeFromListPatch(now, uid) : checkPatch(true, shopId, now, uid);
+    writes.push({ before: category, patch, undoExtra: {} });
+  }
+  inBatches(writes.map((w) => (b: ReturnType<typeof writeBatch>) => b.update(itemRef(w.before.id), w.patch)));
+  return {
+    undo: () => inBatches(writes.map((w) => (b: ReturnType<typeof writeBatch>) => b.update(itemRef(w.before.id), { ...restorePatch(w.before), ...w.undoExtra }))),
+  };
+}
+
+/** Chooses (or clears, with null) the reference taken for a ticked article. */
+export function chooseRef(itemId: string, refId: string | null): void {
+  fire(updateDoc(itemRef(itemId), chooseRefPatch(refId, Date.now(), uid)));
+}
+
+function refsPatch(refs: ProductRef[], extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return { refs, ...extra, updatedAt: Date.now(), updatedBy: uid };
+}
+
+function knownItem(itemId: string): Item {
+  const item = findItem(itemId);
+  if (!item) throw new Error('not-found');
+  return item;
+}
+
+/** Adds a product reference to an article (the `refs` array is rebuilt from the live item), optionally taking it now. Returns its id. */
+export function addProductRef(itemId: string, f: { name: string; barcode: string; opinion: RefOpinion }, choose: boolean): string {
+  const item = knownItem(itemId);
+  const id = doc(col('items')).id;
+  const ref: ProductRef = {
+    id,
+    name: f.name.trim().slice(0, REF_NAME_MAX),
+    barcode: normalizeBarcode(f.barcode),
+    opinion: f.opinion,
+    purchases: [],
+    createdAt: Date.now(),
+  };
+  fire(updateDoc(itemRef(itemId), refsPatch(addRef(item.refs ?? [], ref), choose ? { checkedRefId: id } : {})));
+  return id;
+}
+
+export function updateProductRef(itemId: string, refId: string, patch: Partial<Pick<ProductRef, 'name' | 'barcode' | 'opinion'>>): void {
+  const item = knownItem(itemId);
+  const clean = {
+    ...patch,
+    ...(patch.name !== undefined ? { name: patch.name.trim().slice(0, REF_NAME_MAX) } : {}),
+    ...(patch.barcode !== undefined ? { barcode: normalizeBarcode(patch.barcode) } : {}),
+  };
+  fire(updateDoc(itemRef(itemId), refsPatch(updateRef(item.refs ?? [], refId, clean))));
+}
+
+/** Removes a reference (and clears the one taken if it was that one). Returns the removed reference, for the Undo. */
+export function deleteProductRef(itemId: string, refId: string): ProductRef | null {
+  const item = knownItem(itemId);
+  const removed = (item.refs ?? []).find((r) => r.id === refId) ?? null;
+  if (!removed) return null;
+  fire(updateDoc(itemRef(itemId), refsPatch(removeRef(item.refs, refId), item.checkedRefId === refId ? { checkedRefId: null } : {})));
+  return removed;
+}
+
+/** The Undo of deleting a reference: the references as they were. */
+export function restoreProductRefs(itemId: string, refs: ProductRef[], checkedRefId?: string | null): void {
+  fire(updateDoc(itemRef(itemId), refsPatch(refs, checkedRefId === undefined ? {} : { checkedRefId })));
+}
+
+/** Notes a purchase of a reference now (outside "Terminer les courses"). */
+export function recordPurchase(itemId: string, refId: string, shopId: string | null): void {
+  const item = knownItem(itemId);
+  fire(updateDoc(itemRef(itemId), refsPatch(appendPurchase(item.refs ?? [], refId, { at: Date.now(), shopId }))));
+}
+
+export function deletePurchase(itemId: string, refId: string, at: number): void {
+  const item = knownItem(itemId);
+  fire(updateDoc(itemRef(itemId), refsPatch(removePurchase(item.refs ?? [], refId, at))));
 }

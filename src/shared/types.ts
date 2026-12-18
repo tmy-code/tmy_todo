@@ -103,6 +103,28 @@ export interface Shop {
   updatedAt: number;
 }
 
+export type ItemKind = 'article' | 'category';
+export type RefOpinion = 'liked' | 'disliked' | null;
+
+/** One time a product reference was bought. */
+export interface RefPurchase {
+  at: number;
+  shopId: string | null;
+}
+
+/** A product reference of an article: "Marque Exemple 500 g", with the household's opinion and when it was bought. */
+export interface ProductRef {
+  id: string;
+  /** 1 to 80 characters. */
+  name: string;
+  /** '' or 8, 12, 13 or 14 digits. */
+  barcode: string;
+  opinion: RefOpinion;
+  /** Oldest first, at most 12. */
+  purchases: RefPurchase[];
+  createdAt: number;
+}
+
 export interface Item {
   id: string;
   name: string;
@@ -133,6 +155,14 @@ export interface Item {
   /** "Pour qui": a member uid or an `otherNames` id; null for everyone. Kept from one time on the list to the next.
    *  Missing in older documents (read as null). */
   forWhom: string | null;
+  /** 'category' groups articles (Choisir). Missing in older documents (read as 'article'). */
+  kind: ItemKind;
+  /** The categories an article belongs to, at most 20. Missing in older documents (read as []). */
+  categoryIds: string[];
+  /** The product references of an article, at most 10. Missing in older documents (read as []). */
+  refs: ProductRef[];
+  /** The reference taken while the article is ticked; only counts while `checked`. Missing in older documents (read as null). */
+  checkedRefId: string | null;
   useCount: number;
   lastBoughtAt: number | null;
   createdAt: number;

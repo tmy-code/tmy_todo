@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { forWhomLabel } from '../shared/for-whom.ts';
 import { dueLabel, todayKey } from '../shared/priority.ts';
-import type { Item, Shop } from '../shared/types.ts';
+import type { Item, ItemKind, Shop } from '../shared/types.ts';
 import { dismissWriteError, useData, writeContext } from './data.ts';
 import { confirmAction, dismissToast, useFeedback } from './feedback.ts';
 import { formatCount } from './format.ts';
@@ -101,7 +101,8 @@ const SECTIONS: readonly { key: string; label: string; path: string; icon: IconN
 
 /** Which menu entry the screen at this route belongs to. */
 function sectionOf([first]: string[]): string {
-  if (first === 'articles' || first === 'article') return 'items';
+  if (first === 'articles' || first === 'article' || first === 'categorie') return 'items';
+  if (first === 'choisir') return 'list';
   if (first === 'tache' || first === 'taches') return 'tasks';
   if (first === 'reglages' || first === 'magasins') return 'settings';
   return 'list';
@@ -247,11 +248,29 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 }
 
 /** The item's thumbnail, or an empty frame so rows keep their alignment. */
-export function ItemThumb({ item }: { item: Pick<Item, 'thumb'> }) {
+export function ItemThumb({ item }: { item: Pick<Item, 'thumb'> & { kind?: ItemKind } }) {
+  if (item.kind === 'category') {
+    return (
+      <span className="thumb thumb-empty" aria-hidden="true">
+        <Icon name="list" />
+      </span>
+    );
+  }
   if (item.thumb) return <img className="thumb" src={item.thumb} alt="" loading="lazy" />;
   return (
     <span className="thumb thumb-empty" aria-hidden="true">
       <Icon name="cart" />
+    </span>
+  );
+}
+
+/** Marks a row that is a category, not an article. */
+export function CategoryChip() {
+  return (
+    <span className="chip-row">
+      <span className="chip chip-neutral">
+        <Icon name="list" /> Catégorie
+      </span>
     </span>
   );
 }

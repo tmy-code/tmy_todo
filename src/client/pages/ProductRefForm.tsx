@@ -1,0 +1,253 @@
+import { useEffect, useRef, useState } from 'react';
+import { formatSince } from '../../shared/categories.ts';
+import { MAX_REFS, REF_NAME_MAX } from '../../shared/limits.ts';
+import { barcodeError, lastPurchase, refShopIds, refsForChoice } from '../../shared/product-refs.ts';
+import type { Item, ProductRef, RefOpinion } from '../../shared/types.ts';
+import { ChoiceChips, confirmDelete, Field, GuardedLink, Layout, NotFound } from '../components.tsx';
+import { addProductRef, deleteProductRef, deletePurchase, recordPurchase, restoreProductRefs, updateProductRef, useData } from '../data.ts';
+import { confirmAction, showToast } from '../feedback.ts';
+import { formatDateTime } from '../format.ts';
+import { Icon } from '../icons.tsx';
+import { setLeaveGuard } from '../native.ts';
+import { goBack } from '../router.ts';
+
+/** "A plu" / "N’a pas plu": a word and a colour, never the colour alone. */
+export function OpinionChip({ opinion }: { opinion: RefOpinion }) {
+  if (!opinion) return null;
+  return opinion === 'liked' ? (
+    <span className="chip chip-ok">
+      <Icon name="check" /> A plu
+    </span>
+  ) : (
+    <span className="chip chip-urgent">
+      <Icon name="close" /> N’a pas plu
+    </span>
+  );
+}
+
+function shopNames(ids: string[], shops: { id: string; name: string }[]): string[] {
+  return ids.map((id) => shops.find((s) => s.id === id)?.name).filter((n): n is string => Boolean(n));
+}
+
+/** The references of a saved article. Every change is written at once, apart from the article's own form. */
+export function ProductRefSection({ item }: { item: Item }) {
+  const { shops } = useData();
+  const refs = refsForChoice(item.refs ?? []);
+  const full = refs.length >= MAX_REFS;
+  const now = Date.now();
+  return (
+    <section className="field">
+      <div className="heading-row">
+        <h2>Références</h2>
+        {full ? (
+          <button type="button" className="button button-small" disabled>
+            <Icon name="plus" /> Nouvelle référence
+          </button>
+        ) : (
+          <GuardedLink className="button button-small" to={`/article/${item.id}/reference/nouvelle`}>
+            <Icon name="plus" /> Nouvelle référence
+          </GuardedLink>
+        )}
+      </div>
+      {full ? <span className="field-hint">10 références au plus</span> : null}
+      {refs.length === 0 ? (
+        <>
+          <p className="muted">Aucune référence notée.</p>
+          {item.brand.trim() !== '' ? (
+            <button
+              type="button"
+              className="button"
+              onClick={() => addProductRef(item.id, { name: item.brand.trim(), barcode: '', opinion: null }, false)}
+            >
+              Ajouter « {item.brand.trim()} » comme référence
+            </button>
+          ) : null}
+        </>
+      ) : (
+        <ul className="list">
+          {refs.map((ref) => {
+            const last = lastPurchase(ref);
+            const where = shopNames(refShopIds(ref), shops).join(', ');
+            return (
+              <li key={ref.id}>
+                <div className="item-line">
+                  <GuardedLink className="item-text" to={`/article/${item.id}/reference/${ref.id}`}>
+                    <span className="item-name">{ref.name}</span>
+                    <span className="item-sub">{[formatSince(last?.at ?? null, now), where].filter(Boolean).join(' · ')}</span>
+                    {ref.opinion ? (
+                      <span className="chip-row">
+                        <OpinionChip opinion={ref.opinion} />
+                      </span>
+                    ) : null}
+                  </GuardedLink>
+                  <GuardedLink className="icon-button" to={`/article/${item.id}/reference/${ref.id}`} aria-label={`Modifier ${ref.name}`}>
+                    <Icon name="chevron" />
+                  </GuardedLink>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Creates (`refId` 'nouvelle') or edits one product reference of an article, with its purchases. */
+export function ProductRefForm({ itemId, refId }: { itemId: string; refId: string }) {
+  const { items, shops } = useData();
+  const item = items.find((i) => i.id === itemId);
+  const existing = item?.refs?.find((r) => r.id === refId);
+  const creating = refId === 'nouvelle';
+  const [name, setName] = useState(existing?.name ?? '');
+  const [barcode, setBarcode] = useState(existing?.barcode ?? '');
+  const [opinion, setOpinion] = useState<RefOpinion>(existing?.opinion ?? null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const start = useRef({ name: existing?.name ?? '', barcode: existing?.barcode ?? '', opinion: existing?.opinion ?? null });
+  const saved = useRef(false);
+
+  const dirty = !saved.current && (name !== start.current.name || barcode !== start.current.barcode || opinion !== start.current.opinion);
+
+  useEffect(() => {
+    if (!dirty) {
+      setLeaveGuard(null);
+      return;
+    }
+    setLeaveGuard(() => confirmAction('Quitter sans enregistrer ?', { confirm: 'Quitter', cancel: 'Continuer la saisie' }));
+    return () => setLeaveGuard(null);
+  }, [dirty]);
+
+  if (!item) return saved.current ? null : <NotFound />;
+  if (!creating && !existing) return saved.current ? null : <NotFound />;
+  const back = `/article/${itemId}`;
+  const full = creating && (item.refs ?? []).length >= MAX_REFS;
+  const bError = barcodeError(barcode);
+
+  function save() {
+    if (!item) return;
+    if (name.trim() === '') {
+      setNameError('Donne un nom à la référence.');
+      return;
+    }
+    if (bError || full) return;
+    saved.current = true;
+    setLeaveGuard(null);
+    if (creating) addProductRef(itemId, { name, barcode, opinion }, false);
+    else updateProductRef(itemId, refId, { name, barcode, opinion });
+    goBack(back);
+  }
+
+  async function remove() {
+    if (!item || !existing) return;
+    if (!(await confirmDelete('Supprimer la référence ?'))) return;
+    saved.current = true;
+    setLeaveGuard(null);
+    const before: ProductRef[] = item.refs;
+    const checkedBefore = item.checkedRefId;
+    deleteProductRef(itemId, refId);
+    showToast('Référence supprimée', { label: 'Annuler', run: () => restoreProductRefs(itemId, before, checkedBefore) });
+    goBack(back);
+  }
+
+  function removePurchase(at: number) {
+    if (!item) return;
+    const before: ProductRef[] = item.refs;
+    deletePurchase(itemId, refId, at);
+    showToast('Achat supprimé', { label: 'Annuler', run: () => restoreProductRefs(itemId, before) });
+  }
+
+  function notePurchase() {
+    if (!item) return;
+    const before: ProductRef[] = item.refs;
+    recordPurchase(itemId, refId, null);
+    showToast('Achat noté', { label: 'Annuler', run: () => restoreProductRefs(itemId, before) });
+  }
+
+  const purchases = existing ? [...existing.purchases].sort((a, b) => b.at - a.at) : [];
+
+  return (
+    <Layout title={creating ? 'Nouvelle référence' : 'Modifier la référence'} back={back} entry>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <p className="muted">{item.name}</p>
+        {full ? <p className="banner banner-error">10 références au plus. Supprime-en une d’abord.</p> : null}
+        <Field label="Nom" error={nameError} hint="Par ex. « Marque Exemple 500 g »">
+          <input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameError(null);
+            }}
+            autoComplete="off"
+            maxLength={REF_NAME_MAX}
+            enterKeyHint="next"
+          />
+        </Field>
+        <Field label="Code-barres" error={barcode.trim() !== '' ? bError : null} hint="Facultatif. Les chiffres sous le code.">
+          <input value={barcode} onChange={(e) => setBarcode(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={20} />
+        </Field>
+        <div className="field">
+          <span className="field-label">Avis</span>
+          <ChoiceChips
+            label="Avis"
+            options={[
+              { value: 'liked', label: 'A plu' },
+              { value: 'disliked', label: 'N’a pas plu' },
+            ]}
+            value={opinion ? [opinion] : []}
+            onChange={(v) => setOpinion((v[0] as RefOpinion | undefined) ?? null)}
+          />
+        </div>
+
+        {existing ? (
+          <div className="field">
+            <span className="field-label">Achats</span>
+            {purchases.length === 0 ? (
+              <p className="muted">Aucun achat noté. « Terminer les courses » en ajoute un quand tu choisis cette référence.</p>
+            ) : (
+              <ul className="list">
+                {purchases.map((p) => (
+                  <li key={p.at}>
+                    <div className="item-line">
+                      <span className="item-text">
+                        <span className="item-name">{formatDateTime(p.at)}</span>
+                        {p.shopId ? <span className="item-sub">{shops.find((s) => s.id === p.shopId)?.name ?? ''}</span> : null}
+                      </span>
+                      <button type="button" className="icon-button icon-button-small" aria-label={`Supprimer l’achat du ${formatDateTime(p.at)}`} onClick={() => removePurchase(p.at)}>
+                        <Icon name="close" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="actions">
+              <button type="button" className="button" onClick={notePurchase}>
+                Noter un achat aujourd’hui
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="sticky-actions">
+          <button type="submit" className="button button-primary button-block" disabled={full || (barcode.trim() !== '' && bError !== null)}>
+            Enregistrer
+          </button>
+        </div>
+
+        {existing ? (
+          <div className="danger-zone">
+            <button type="button" className="button button-danger button-block" onClick={() => void remove()}>
+              Supprimer la référence
+            </button>
+          </div>
+        ) : null}
+      </form>
+    </Layout>
+  );
+}

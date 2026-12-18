@@ -1,4 +1,4 @@
-import type { Item, Shop, Task } from './types.ts';
+import type { Item, ProductRef, Shop, Task } from './types.ts';
 import { normalize } from './text.ts';
 
 /** A complete Item for tests, with only what a test cares about overridden. */
@@ -25,6 +25,10 @@ export function makeItem(name: string, over: Partial<Item> = {}): Item {
     urgent: false,
     dueDate: null,
     forWhom: null,
+    kind: 'article',
+    categoryIds: [],
+    refs: [],
+    checkedRefId: null,
     useCount: 0,
     lastBoughtAt: null,
     createdAt: 1,
@@ -47,4 +51,8 @@ export function makeTask(title: string, over: Partial<Task> = {}): Task {
     createdAt: 1, createdBy: 'u1', updatedAt: 1, updatedBy: 'u1',
     ...over,
   };
+}
+
+export function makeRef(name: string, over: Partial<ProductRef> = {}): ProductRef {
+  return { id: over.id ?? `ref-${name}`, name, barcode: '', opinion: null, purchases: [], createdAt: 1, ...over };
 }

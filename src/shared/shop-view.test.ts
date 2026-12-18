@@ -134,3 +134,14 @@ describe('homeRows', () => {
     expect(homeRows(items).map((r) => r.id)).toEqual(['u', 'b', 'z', 'a']);
   });
 });
+
+describe('categories in a shop', () => {
+  it('lands in its rayon and counts in remaining', () => {
+    const shop = makeShop('s1', { aisles });
+    const cat = makeItem('Petit déjeuner', { id: 'c', kind: 'category', onList: true, shopIds: ['s1'], aisleByShop: { s1: 'dry' } });
+    const out = shopSections([cat], shop);
+    expect(out.sections.map((s) => s.title)).toEqual(['Épicerie']);
+    expect(out.sections[0]?.rows.map((r) => r.id)).toEqual(['c']);
+    expect(out.remaining).toBe(1);
+  });
+});

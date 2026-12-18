@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { EVERYONE, forWhomOptions } from '../../shared/for-whom.ts';
-import { todayKey } from '../../shared/priority.ts';
-import { aislePickerShops, sameAisleMap, setAisleFor } from '../../shared/shop-aisles.ts';
-import type { ItemFields, ShopKind } from '../../shared/types.ts';
+import { categoriesOf, isCategory, knownCategoryIds } from '../../shared/categories.ts';
+import { MAX_CATEGORY_IDS } from '../../shared/limits.ts';
+import { sameAisleMap } from '../../shared/shop-aisles.ts';
+import type { ItemFields } from '../../shared/types.ts';
 import { ChoiceChips, confirmDelete, Field, FormError, ItemThumb, Layout, NotFound } from '../components.tsx';
-import { addToList, createShop, deleteItem, loadPhoto, removeFromList, restoreItem, saveItem, undoAddToList, useData, writeContext, type PhotoChange } from '../data.ts';
+import { addToList, deleteItem, loadPhoto, removeFromList, restoreItem, saveItem, undoAddToList, useData, type PhotoChange } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { setLeaveGuard, pickPhoto } from '../native.ts';
-import { Icon } from '../icons.tsx';
 import { compressPhoto } from '../photo.ts';
 import { goBack } from '../router.ts';
+import { CategoryForm } from './CategoryForm.tsx';
+import { AisleFields, ForWhomField, PriorityFields, ShopFields, type NewShop } from './ItemFormParts.tsx';
+import { ProductRefSection } from './ProductRefForm.tsx';
 
 type SavedPhoto = { status: 'none' } | { status: 'loading' } | { status: 'ready'; src: string } | { status: 'unavailable' };
 
@@ -17,8 +19,7 @@ const EMPTY: ItemFields = { name: '', brand: '', quantity: '', note: '', aisleBy
 
 /** Creates an article (`itemId` null) or edits one: tapping an article anywhere opens this form. */
 export function ItemForm({ itemId }: { itemId: string | null }) {
-  const { items, shops, household } = useData();
-  const forWhomChoices = forWhomOptions(household, writeContext().uid);
+  const { items } = useData();
   const item = itemId ? items.find((i) => i.id === itemId) : undefined;
   const initial: ItemFields = item
     ? { name: item.name, brand: item.brand, quantity: item.quantity, note: item.note, aisleByShop: item.aisleByShop, shopIds: item.shopIds, urgent: item.urgent, dueDate: item.dueDate, forWhom: item.forWhom }
@@ -29,7 +30,11 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
-  const [newShop, setNewShop] = useState<{ name: string; kind: ShopKind } | null>(null);
+  const [newShop, setNewShop] = useState<NewShop>(null);
+  const categories = categoriesOf(items);
+  const initialCategoryIds = item ? knownCategoryIds(item, items) : [];
+  const [categoryIds, setCategoryIds] = useState<string[]>(initialCategoryIds);
+  const startCategoryIds = useRef(initialCategoryIds);
   const saved = useRef(false);
   // The values the form started from: an item that changes on the other phone while this is open does not reset typing.
   const start = useRef(initial);
@@ -59,6 +64,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
       fields.urgent !== start.current.urgent ||
       fields.dueDate !== start.current.dueDate ||
       fields.forWhom !== start.current.forWhom ||
+      [...categoryIds].sort().join() !== [...startCategoryIds.current].sort().join() ||
       (newShop !== null && newShop.name.trim() !== ''));
 
   useEffect(() => {
@@ -72,9 +78,10 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
 
   // Just deleted here: the live list drops it before the screen is left.
   if (itemId && !item) return saved.current ? null : <NotFound />;
+  // An older link to a category opens the category's own form.
+  if (item && isCategory(item)) return <CategoryForm itemId={item.id} />;
 
   const set = <K extends keyof ItemFields>(key: K, value: ItemFields[K]) => setFields((f) => ({ ...f, [key]: value }));
-  const pickerShops = aislePickerShops(shops, fields.shopIds);
   const shownThumb = photo?.kind === 'set' ? photo.thumb : photo?.kind === 'remove' ? null : (item?.thumb ?? null);
 
   async function choosePhoto(source: 'camera' | 'gallery') {
@@ -97,13 +104,6 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
     }
   }
 
-  function addShop() {
-    if (!newShop || newShop.name.trim() === '') return;
-    const id = createShop(newShop.name, newShop.kind);
-    set('shopIds', [...fields.shopIds, id]);
-    setNewShop(null);
-  }
-
   function save() {
     if (fields.name.trim() === '') {
       setNameError("Donne un nom à l’article.");
@@ -111,7 +111,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
     }
     saved.current = true;
     setLeaveGuard(null);
-    saveItem(itemId, fields, photo);
+    saveItem(itemId, fields, photo, { categoryIds: { before: startCategoryIds.current, after: categoryIds } });
     goBack(item?.onList ? '/' : '/articles');
   }
 
@@ -138,13 +138,6 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
     showToast('Article supprimé');
     goBack('/articles');
   }
-
-  const today = new Date();
-  const quickDays = [
-    { value: todayKey(today), label: 'Aujourd’hui' },
-    { value: todayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)), label: 'Demain' },
-  ];
-  const shopOptions = shops.filter((s) => !s.archived || fields.shopIds.includes(s.id)).map((s) => ({ value: s.id, label: s.name }));
 
   return (
     <Layout title={itemId ? "Modifier l’article" : 'Nouvel article'} back={item?.onList ? '/' : '/articles'} entry>
@@ -177,17 +170,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
           />
         </Field>
 
-        <div className="field">
-          <span className="field-label">Pour qui</span>
-          <ChoiceChips
-            label="Pour qui"
-            options={forWhomChoices}
-            // A person removed from the household since: the article is shown as for everyone.
-            value={[forWhomChoices.some((o) => o.value === fields.forWhom) ? (fields.forWhom as string) : EVERYONE]}
-            onChange={(v) => set('forWhom', v[0] && v[0] !== EVERYONE ? v[0] : null)}
-          />
-          <span className="field-hint">Gardé pour la prochaine fois.</span>
-        </div>
+        <ForWhomField fields={fields} set={set} />
 
         <div className="field">
           <span className="field-label">Photo</span>
@@ -242,102 +225,40 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
           <input value={fields.quantity} onChange={(e) => set('quantity', e.target.value)} autoComplete="off" />
         </Field>
 
-        <div className="field">
-          <span className="field-label">Priorité</span>
-          <div className="choice-chips">
-            <button type="button" className="choice-chip" aria-pressed={fields.urgent} onClick={() => set('urgent', !fields.urgent)}>
-              {fields.urgent ? <Icon name="check" /> : null}
-              Urgent
-            </button>
-          </div>
-          <span className="field-hint">Les articles urgents passent en tête de leur rayon.</span>
-        </div>
-
-        <div className="field">
-          <span className="field-label">À acheter avant le</span>
-          <ChoiceChips label="Échéance rapide" options={quickDays} value={quickDays.filter((d) => d.value === fields.dueDate).map((d) => d.value)} onChange={(v) => set('dueDate', v[0] ?? null)} />
-        </div>
-        <Field label="Autre date" hint="Facultatif. Effacée une fois l’article acheté.">
-          <input type="date" value={fields.dueDate ?? ''} onChange={(e) => set('dueDate', e.target.value || null)} />
-        </Field>
-        {fields.dueDate ? (
-          <div className="actions">
-            <button type="button" className="button button-small" onClick={() => set('dueDate', null)}>
-              Effacer la date
-            </button>
-          </div>
-        ) : null}
-
-        <div className="field">
-          <span className="field-label">Magasins</span>
-          <ChoiceChips label="Magasins" multiple options={shopOptions} value={fields.shopIds} onChange={(v) => set('shopIds', v)} />
-          <span className="field-hint">Sans magasin choisi, l’article apparaît dans tous les magasins.</span>
-          {newShop ? (
-            <div className="form">
-              <Field label="Nom du magasin">
-                <input
-                  value={newShop.name}
-                  onChange={(e) => setNewShop({ ...newShop, name: e.target.value })}
-                  onKeyDown={(e) => {
-                    // Enter adds the shop; it must not save the whole article.
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addShop();
-                    }
-                  }}
-                  enterKeyHint="done"
-                  autoComplete="off"
-                />
-              </Field>
-              <div className="segmented" role="group" aria-label="Type de magasin">
-                {(['store', 'online'] as const).map((kind) => (
-                  <button key={kind} type="button" className={newShop.kind === kind ? 'on' : ''} aria-pressed={newShop.kind === kind} onClick={() => setNewShop({ ...newShop, kind })}>
-                    {kind === 'store' ? 'Physique' : 'En ligne'}
-                  </button>
-                ))}
-              </div>
-              <div className="actions">
-                <button type="button" className="button" onClick={() => setNewShop(null)}>
-                  Annuler
-                </button>
-                <button type="button" className="button button-primary" disabled={newShop.name.trim() === ''} onClick={addShop}>
-                  Ajouter ce magasin
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" className="button" onClick={() => setNewShop({ name: '', kind: 'store' })}>
-              Nouveau magasin
-            </button>
-          )}
-        </div>
-
-        {pickerShops.map((shop) => (
-          <div className="field" key={shop.id}>
-            <span className="field-label">Rayon chez {shop.name}</span>
-            <ChoiceChips
-              label={`Rayon chez ${shop.name}`}
-              options={shop.aisles.map((a) => ({ value: a.id, label: a.name }))}
-              value={fields.aisleByShop[shop.id] ? [fields.aisleByShop[shop.id]!] : []}
-              onChange={(v) => set('aisleByShop', setAisleFor(fields.aisleByShop, shop.id, v[0] ?? null))}
-            />
-          </div>
-        ))}
-        {pickerShops.length === 0 ? (
-          <span className="field-hint">
-            Pour ranger l’article par rayon, ajoute des rayons à un magasin dans <a href="#/magasins">Réglages &gt; Magasins</a>.
-          </span>
-        ) : null}
+        <PriorityFields fields={fields} set={set} />
+        <ShopFields fields={fields} set={set} newShop={newShop} setNewShop={setNewShop} />
+        <AisleFields fields={fields} set={set} />
 
         <Field label="Note" hint="Ce qui compte à l’achat, par ex. « pas trop coulant »">
           <textarea value={fields.note} onChange={(e) => set('note', e.target.value)} rows={3} />
         </Field>
+
+        <div className="field">
+          <span className="field-label">Catégories</span>
+          {categories.length > 0 ? (
+            <ChoiceChips
+              label="Catégories"
+              multiple
+              options={categories.map((c) => ({ value: c.id, label: c.name }))}
+              value={categoryIds}
+              onChange={(v) => setCategoryIds(v.length > MAX_CATEGORY_IDS ? categoryIds : v)}
+            />
+          ) : (
+            <span className="field-hint">Crée une catégorie dans Articles &gt; Catégories.</span>
+          )}
+        </div>
 
         <div className="sticky-actions">
           <button type="submit" className="button button-primary button-block" disabled={preparing}>
             Enregistrer
           </button>
         </div>
+
+        {item ? (
+          <ProductRefSection item={item} />
+        ) : (
+          <span className="field-hint">Enregistre l’article pour noter ses références.</span>
+        )}
 
         {itemId ? (
           <div className="danger-zone">

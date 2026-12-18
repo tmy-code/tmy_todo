@@ -158,7 +158,13 @@ service cloud.firestore {
             && (request.resource.data.thumb == null || request.resource.data.thumb.size() <= 16000)
             && request.resource.data.get('aisleByShop', {}) is map && request.resource.data.get('aisleByShop', {}).size() <= 50
             && (request.resource.data.get('forWhom', null) == null
-              || (request.resource.data.forWhom is string && request.resource.data.forWhom.size() <= 128))))
+              || (request.resource.data.forWhom is string && request.resource.data.forWhom.size() <= 128))
+            // Categories and product references (docs/adr/0008): sizes only, the code checks the content of refs.
+            && request.resource.data.get('kind', 'article') in ['article', 'category']
+            && request.resource.data.get('categoryIds', []) is list && request.resource.data.get('categoryIds', []).size() <= 20
+            && request.resource.data.get('refs', []) is list && request.resource.data.get('refs', []).size() <= 10
+            && (request.resource.data.get('checkedRefId', null) == null
+              || (request.resource.data.checkedRefId is string && request.resource.data.checkedRefId.size() <= 128))))
         && (coll != 'photos' || request.method == 'delete'
           || request.resource.data.data.size() <= 300000);
     }
