@@ -495,7 +495,12 @@ export function createArticleInCategory(name: string, categoryId: string): strin
  * when they have none; in a shop they are ticked there (and made available in it). The category itself leaves the list at home
  * or is ticked in the shop. The undo puts every document back as it was.
  */
-export function chooseFromCategory(categoryId: string, articleIds: string[], shopId: string | null): { undo: () => void } {
+export function chooseFromCategory(
+  categoryId: string,
+  articleIds: string[],
+  shopId: string | null,
+  newNames: string[] = [],
+): { undo: () => void } {
   const now = Date.now();
   const category = findItem(categoryId);
   const articles = articleIds.map((id) => findItem(id)).filter((a): a is Item => a !== undefined);
@@ -525,9 +530,30 @@ export function chooseFromCategory(categoryId: string, articleIds: string[], sho
     const patch = shopId === null ? removeFromListPatch(now, uid) : checkPatch(true, shopId, now, uid);
     writes.push({ before: category, patch, undoExtra: {} });
   }
-  inBatches(writes.map((w) => (b: ReturnType<typeof writeBatch>) => b.update(itemRef(w.before.id), w.patch)));
+  // Articles typed in « Autre article » are created here, already chosen: the live list does not know them yet.
+  const created = newNames
+    .map((n) => n.trim())
+    .filter((n) => n !== '')
+    .map((name) => {
+      const data: Record<string, unknown> = { ...newItem(name, now, uid, true), categoryIds: [categoryId] };
+      if (shopId === null) {
+        if (category?.urgent) data.urgent = true;
+        if (category?.dueDate) data.dueDate = category.dueDate;
+      } else {
+        Object.assign(data, checkPatch(true, shopId, now, uid), { shopIds: [shopId] });
+      }
+      return { id: doc(col('items')).id, data };
+    });
+  inBatches([
+    ...writes.map((w) => (b: ReturnType<typeof writeBatch>) => b.update(itemRef(w.before.id), w.patch)),
+    ...created.map((c) => (b: ReturnType<typeof writeBatch>) => b.set(itemRef(c.id), c.data)),
+  ]);
   return {
-    undo: () => inBatches(writes.map((w) => (b: ReturnType<typeof writeBatch>) => b.update(itemRef(w.before.id), { ...restorePatch(w.before), ...w.undoExtra }))),
+    undo: () =>
+      inBatches([
+        ...writes.map((w) => (b: ReturnType<typeof writeBatch>) => b.update(itemRef(w.before.id), { ...restorePatch(w.before), ...w.undoExtra })),
+        ...created.map((c) => (b: ReturnType<typeof writeBatch>) => b.delete(itemRef(c.id))),
+      ]),
   };
 }
 

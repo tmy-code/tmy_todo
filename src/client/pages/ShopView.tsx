@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { itemHref, subLine } from '../../shared/categories.ts';
 import { MAX_REFS, REF_NAME_MAX } from '../../shared/limits.ts';
 import { refsForChoice } from '../../shared/product-refs.ts';
@@ -17,6 +17,11 @@ function RefStrip({ item, onClose }: { item: Item; onClose: () => void }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const refs = refsForChoice(item.refs ?? []);
+  const box = useRef<HTMLDivElement>(null);
+  // On the last rows the strip opens under the bottom panel (Ajouter un article, Terminer): bring it into view.
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [adding]);
 
   function pick(refId: string) {
     chooseRef(item.id, refId);
@@ -30,7 +35,7 @@ function RefStrip({ item, onClose }: { item: Item; onClose: () => void }) {
   }
 
   return (
-    <div className="ref-strip">
+    <div className="ref-strip" ref={box}>
       <span className="field-label">Référence prise ?</span>
       <div className="choice-chips" role="group" aria-label="Référence prise">
         {refs.map((r) => (
