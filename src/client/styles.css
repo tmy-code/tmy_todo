@@ -1303,6 +1303,16 @@ h2.section-title {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  /* A row's own buttons (a shop's rayons: rename, delete) sit at its far end, after the name. */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sortable-label > .item-text,
+.sortable-label > form {
+  flex: 1;
+  min-width: 0;
 }
 
 .drag-handle {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { itemHref, subLine } from '../../shared/categories.ts';
 import { exactMatch, suggest } from '../../shared/search.ts';
 import { availableIn } from '../../shared/shop-view.ts';
@@ -90,6 +90,10 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
     input.current?.focus();
   }
 
+  // Touching a suggestion would take the focus from the field first: the keyboard closes, the menu bar comes back and
+  // the panel moves before the click lands, so it missed and needed a second tap. Keeping the focus adds in one tap.
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (typed === '') return;
@@ -103,7 +107,7 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
         <ul className="suggestions" aria-label="Suggestions">
           {[...suggestions].reverse().map((item) => (
             <li key={item.id}>
-              <button type="button" className="suggestion-main" disabled={item.onList} onClick={() => addExisting(item)}>
+              <button type="button" className="suggestion-main" disabled={item.onList} onMouseDown={keepFocus} onClick={() => addExisting(item)}>
                 <ItemThumb item={item} />
                 <span className="item-text">
                   <span className="item-name">{item.name}</span>
@@ -116,7 +120,7 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
           ))}
           {!exact ? (
             <li>
-              <button type="button" className="suggestion-main" onClick={addNew}>
+              <button type="button" className="suggestion-main" onMouseDown={keepFocus} onClick={addNew}>
                 <span className="item-name">Ajouter « {typed} » (nouvel article)</span>
               </button>
             </li>
