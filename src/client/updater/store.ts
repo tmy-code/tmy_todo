@@ -3,9 +3,9 @@ import { useSyncExternalStore } from 'react';
 import { isAndroidApp } from '../native.ts';
 import { navigate } from '../router.ts';
 import { updaterConfig } from './config.ts';
-import { AppUpdater, errorCode, type BuildInfo, type DownloadState } from './plugin.ts';
+import { AppUpdater, errorCode, type BuildInfo, type DownloadState, type NotificationPermission } from './plugin.ts';
 import { fetchLatestRelease, shouldAutoCheck, type AvailableRelease } from './release.ts';
-import { APP_NAME, notificationTexts, type UpdateErrorCode } from './texts.ts';
+import { APP_NAME, backgroundCheckTexts, notificationTexts, type UpdateErrorCode } from './texts.ts';
 
 // The updater's state and side effects (ADR 0005). Every call is fire-and-forget inside try/catch: the updater never blocks
 // the app, and an automatic check never shows an error.
@@ -23,6 +23,8 @@ export interface UpdaterState {
   download: DownloadState;
   canInstall: boolean;
   notificationsDenied: boolean;
+  /** Android's notification permission, null until known: without it the daily check cannot tell about a new version. */
+  notificationPermission: NotificationPermission | null;
   /** An error from a download or install action. */
   actionError: UpdateErrorCode | null;
   waitingForInstallPermission: boolean;
@@ -39,6 +41,7 @@ let state: UpdaterState = {
   download: { status: 'idle' },
   canInstall: true,
   notificationsDenied: false,
+  notificationPermission: null,
   actionError: null,
   waitingForInstallPermission: false,
   promptedThisSession: false,
@@ -168,6 +171,8 @@ export function initUpdater(): void {
     }
     await refreshDownload();
     await refreshCanInstall();
+    await refreshNotificationPermission();
+    void configureBackgroundCheck('');
     try {
       if ((await AppUpdater.takeInstallRequest()).requested) void installFromNotification();
     } catch {
@@ -208,9 +213,9 @@ export async function startDownload(): Promise<void> {
       const permission = await AppUpdater.getNotificationPermission();
       if (permission.state === 'prompt') {
         const asked = await AppUpdater.requestNotificationPermission();
-        update({ notificationsDenied: asked.state !== 'granted' });
+        update({ notificationPermission: asked.state, notificationsDenied: asked.state !== 'granted' });
       } else {
-        update({ notificationsDenied: permission.state !== 'granted' });
+        update({ notificationPermission: permission.state, notificationsDenied: permission.state !== 'granted' });
       }
     } catch {
       // Continue without notifications.
@@ -267,6 +272,7 @@ async function onResume(): Promise<void> {
   try {
     await refreshCanInstall();
     await refreshDownload();
+    await refreshNotificationPermission();
     if (state.waitingForInstallPermission && state.canInstall && state.download.status === 'ready') {
       // Back from Android's settings page with the permission given: go on with the install.
       update({ waitingForInstallPermission: false });
@@ -295,6 +301,55 @@ async function installFromNotification(): Promise<void> {
 
 export function skipVersion(version: string): void {
   storageSet('skippedVersion', version);
+  void configureBackgroundCheck('');
+}
+
+/**
+ * Hands the daily check (native UpdateCheckWorker) what it needs, and schedules it. `seenVersion` is a version the update
+ * screen has shown: the check never notifies about it.
+ */
+async function configureBackgroundCheck(seenVersion: string): Promise<void> {
+  if (!state.enabled) return;
+  try {
+    await AppUpdater.configureBackgroundCheck({
+      repo: updaterConfig.repo,
+      apkName: updaterConfig.apkName.source,
+      skippedVersion: skippedVersion() ?? '',
+      seenVersion,
+      texts: backgroundCheckTexts(APP_NAME),
+    });
+  } catch {
+    // Without it, the app still checks when it opens.
+  }
+}
+
+/** The update screen showed this version: no notification for it later. */
+export function markSeen(version: string): void {
+  void configureBackgroundCheck(version);
+}
+
+async function refreshNotificationPermission(): Promise<void> {
+  try {
+    const { state: permission } = await AppUpdater.getNotificationPermission();
+    update({ notificationPermission: permission, notificationsDenied: permission !== 'granted' });
+  } catch {
+    // Keep the last known answer.
+  }
+}
+
+/** « Activer les notifications »: Android's question the first time, its settings page once it was refused. */
+export async function enableNotifications(): Promise<void> {
+  try {
+    if (state.notificationPermission === 'prompt') {
+      const asked = await AppUpdater.requestNotificationPermission();
+      update({ notificationPermission: asked.state, notificationsDenied: asked.state !== 'granted' });
+      // Refused in the dialog: the next tap opens the settings page.
+      return;
+    }
+    await AppUpdater.openNotificationSettings();
+  } catch {
+    // Nothing to do: the line stays until notifications are on.
+  }
 }
 
 export function skippedVersion(): string | null {

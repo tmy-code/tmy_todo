@@ -69,6 +69,21 @@ export function notificationTexts(appName: string, version: string): Notificatio
   };
 }
 
+/** The texts of the daily check's notification; the native side puts the version in place of {version}. */
+export interface BackgroundCheckTexts {
+  channelName: string;
+  availableTitle: string;
+  availableText: string;
+}
+
+export function backgroundCheckTexts(appName: string): BackgroundCheckTexts {
+  return {
+    channelName: 'Mises à jour',
+    availableTitle: `${appName} {version} est disponible`,
+    availableText: 'Touche pour voir les nouveautés et mettre à jour.',
+  };
+}
+
 /** The app's name on screen. */
 export const APP_NAME = '_todo';
 
@@ -112,4 +127,6 @@ export const UI = {
   available: (version: string) => `Version ${version} disponible`,
   inProgress: 'Mise à jour en cours',
   seeProgress: 'Voir la progression',
+  notificationsOff: 'Active les notifications pour savoir quand une nouvelle version sort.',
+  enableNotifications: 'Activer les notifications',
 };

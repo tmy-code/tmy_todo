@@ -54,6 +54,8 @@ dependencies {
     implementation project(':capacitor-android')
     // Google Calendar access (ADR 0006): the AuthorizationClient of CalendarAuthPlugin.
     implementation "com.google.android.gms:play-services-auth:$calendarAuthPlayServicesVersion"
+    // The daily check for a new release while the app is closed (ADR 0005, UpdateCheckWorker).
+    implementation "androidx.work:work-runtime:$workRuntimeVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

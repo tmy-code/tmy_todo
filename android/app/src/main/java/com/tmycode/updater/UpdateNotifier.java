@@ -10,11 +10,12 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import org.json.JSONObject;
 
-/** The "ready to install" and "failed" notifications (the download progress is DownloadManager's own). */
+/** The "new version", "ready to install" and "failed" notifications (the download progress is DownloadManager's own). */
 final class UpdateNotifier {
     static final String ACTION_INSTALL = "com.tmycode.updater.action.INSTALL";
     static final int ID_READY = 4201;
     static final int ID_FAILED = 4202;
+    static final int ID_AVAILABLE = 4203;
     private static final String CHANNEL = "app_updates";
 
     private UpdateNotifier() {}
@@ -34,6 +35,22 @@ final class UpdateNotifier {
         show(c, ID_READY, texts.optString("readyTitle"), texts.optString("readyText"), texts.optString("channelName"), launch);
     }
 
+    /** From the daily check: a newer version is out. A tap opens the update screen (it installs only a file already checked). */
+    static void showAvailable(Context c, String version, JSONObject texts) {
+        Intent launch = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+        if (launch == null) return;
+        launch.setAction(ACTION_INSTALL);
+        launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        String title = texts.optString("availableTitle").replace("{version}", version);
+        String text = texts.optString("availableText").replace("{version}", version);
+        if (title.isEmpty()) return;
+        show(c, ID_AVAILABLE, title, text, texts.optString("channelName"), launch);
+    }
+
+    static void cancelAvailable(Context c) {
+        NotificationManagerCompat.from(c).cancel(ID_AVAILABLE);
+    }
+
     static void showFailed(Context c, JSONObject texts) {
         Intent launch = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
         if (launch == null) return;
@@ -44,6 +61,7 @@ final class UpdateNotifier {
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         nm.cancel(ID_READY);
         nm.cancel(ID_FAILED);
+        nm.cancel(ID_AVAILABLE);
     }
 
     @SuppressWarnings("MissingPermission")
