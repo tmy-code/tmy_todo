@@ -1551,6 +1551,8 @@ body:has(.quick-add) .toast-host {
 .ref-strip {
   flex-basis: 100%;
   padding: 4px 12px 12px 48px;
+  /* Room for the shop's sticky bottom panel when scrolled into view. */
+  scroll-margin-bottom: 240px;
 }
 
 .ref-strip .field-label {

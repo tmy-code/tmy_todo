@@ -39,9 +39,8 @@ export function CategoryPicker({ categoryId, shopId }: { categoryId: string; sho
 
   function confirm() {
     if (count === 0) return;
-    const ids = pending === '' ? chosen : [...chosen, createArticleInCategory(pending, categoryId)];
-    const { undo } = chooseFromCategory(categoryId, ids, shopId);
-    showToast(`${ids.length} ${pluriel(ids.length, 'article choisi', 'articles choisis')}`, { label: 'Annuler', run: undo });
+    const { undo } = chooseFromCategory(categoryId, chosen, shopId, pending === '' ? [] : [pending]);
+    showToast(`${count} ${pluriel(count, 'article choisi', 'articles choisis')}`, { label: 'Annuler', run: undo });
     goBack(back);
   }
 
