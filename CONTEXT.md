@@ -33,7 +33,7 @@ The app is in French; code uses the English names on the right. Use the French w
 | Référence | `ProductRef`, `refs` | A product of an article (« Marque Exemple 500 g »), at most 10 per article. |
 | A plu, N’a pas plu | `opinion` (`'liked'`, `'disliked'`) | The household's opinion of a reference (one for both). |
 | Achats | `purchases` | When (and where) a reference was bought, at most 12, recorded by « Terminer les courses ». |
-| Code-barres | `barcode` | The digits of a reference's barcode (8, 12, 13 or 14), typed. |
+| Code-barres | `barcode` | The digits of a reference's barcode (8, 12, 13 or 14), typed or scanned with « Scanner le code-barres » (Android app only). |
 | Référence prise | `checkedRefId` | The reference taken while the article is ticked. |
 | Acheté il y a… | `formatSince` | How long ago an article was last bought (« Jamais acheté » if never). |
 | Foyer | `household` | The two people who share the list. Both members see shared tasks. |

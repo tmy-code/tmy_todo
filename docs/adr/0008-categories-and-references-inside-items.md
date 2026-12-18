@@ -24,4 +24,4 @@ A category is an item with `kind: 'category'`. The membership is on the article 
 - An article weighs at most about 6.5 KB (10 references with 12 purchases each). If both phones edit the references of one article at the same moment, the last write wins; accepted for two people.
 - Older apps show a category as a plain article and ignore the new fields; a purchase is not recorded if they finish the shopping.
 - Phase 2: a thumbnail per reference inline (at most 16 000 characters, like `thumb`); never a `photos/` document, because the NAS exporter only saves `photos/{itemId}`.
-- Phase 3: scanning the barcode with `@capacitor-mlkit/barcode-scanning`, on the device, with no online lookup.
+- Phase 3 (done): scanning the barcode with `@capacitor-mlkit/barcode-scanning`, on the device, with no online lookup. It uses Google's ready-made scanner (`scan()`, from Google Play services): no camera permission and no scanner screen of our own; the module is downloaded at install (`barcode_ui` in the manifest) or on the first scan.
