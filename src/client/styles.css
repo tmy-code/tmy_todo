@@ -1477,8 +1477,9 @@ h2.section-title {
   overflow-wrap: anywhere;
 }
 
-/* An icon link inside a row already shows its own chevron. */
+/* An icon link inside a row already shows its own chevron, and stays a centred flex box (`.list li > a` makes links blocks). */
 .list li > a.icon-button {
+  display: inline-flex;
   padding: 0;
 }
 
