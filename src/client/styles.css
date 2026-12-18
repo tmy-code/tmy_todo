@@ -1378,6 +1378,16 @@ h2.section-title {
   flex: 1;
 }
 
+/* A rename form inside a list row: the field takes the whole line, its buttons go below it. */
+.inline-form-stack {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.inline-form-stack .field {
+  flex-basis: 100%;
+}
+
 .version {
   margin-top: 24px;
   font-size: 0.85rem;

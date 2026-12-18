@@ -1,23 +1,24 @@
 import { useState } from 'react';
 import { signOut } from '../auth.ts';
 import { CalendarSettings } from '../calendar/CalendarSettings.tsx';
-import { Field, Layout } from '../components.tsx';
-import { createAisle, renameAisle, useData } from '../data.ts';
-import { confirmAction } from '../feedback.ts';
+import { Field, FormError, Layout } from '../components.tsx';
+import { clearLegacyAisles, readLegacyAisleIds, useData } from '../data.ts';
+import { confirmAction, showToast } from '../feedback.ts';
 import { pluriel } from '../format.ts';
 import { addOtherPerson, cancelInvite, inviteEmail, removeOtherPerson, renameMember } from '../household.ts';
+import { hasLegacyAisles, legacyAislePlan } from '../../shared/legacy-aisles.ts';
 import { collator } from '../../shared/text.ts';
 import { Icon } from '../icons.tsx';
 import { UpdateSettings } from '../updater/UpdateSettings.tsx';
 
-/** The household (members, invitations), the aisles, and the account. */
+/** The household (members, invitations), the link to the shops, and the account. */
 export function Settings({ householdId, user }: { householdId: string; user: { uid: string; email: string } }) {
-  const { household, aisles, sync } = useData();
+  const { household, items, shops, sync } = useData();
   const [email, setEmail] = useState('');
-  const [newAisle, setNewAisle] = useState('');
   const [newPerson, setNewPerson] = useState('');
   const [renaming, setRenaming] = useState<{ uid: string; name: string } | null>(null);
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
 
   const invalidEmail = email.trim() !== '' && !/^\S+@\S+\.\S+$/.test(email.trim());
 
@@ -38,6 +39,33 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
   async function removePerson(id: string, name: string) {
     const ok = await confirmAction(`Retirer ${name} ? Ses articles seront pour tout le monde.`, { confirm: 'Retirer', cancel: 'Annuler', danger: true });
     if (ok) removeOtherPerson(householdId, id);
+  }
+
+  async function clearLegacy() {
+    setClearing(true);
+    setClearError(null);
+    try {
+      let ids: string[];
+      try {
+        ids = await readLegacyAisleIds();
+      } catch {
+        setClearError('Connecte-toi à internet pour effacer les anciens rayons.');
+        return;
+      }
+      const plan = legacyAislePlan(items, shops, ids);
+      const n = plan.aisleIds.length;
+      const m = plan.itemIds.length;
+      const k = plan.shopIds.length;
+      const ok = await confirmAction(
+        `Effacer ${n} ${pluriel(n, 'ancien rayon', 'anciens rayons')} ? ${m} ${pluriel(m, 'article perd', 'articles perdent')} son ancien rayon et ${k} ${pluriel(k, 'magasin perd', 'magasins perdent')} son ancien ordre. C’est définitif.`,
+        { confirm: 'Effacer', cancel: 'Annuler', danger: true },
+      );
+      if (!ok) return;
+      clearLegacyAisles(plan);
+      showToast('Anciens rayons effacés');
+    } finally {
+      setClearing(false);
+    }
   }
 
   async function logout() {
@@ -164,58 +192,18 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
 
       <h2 className="section-title">Courses</h2>
       <ul className="list">
-        <li><a href="#/magasins">Magasins</a></li>
+        <li><a href="#/magasins">Magasins et rayons</a></li>
       </ul>
-      <h3 className="group-title">Rayons</h3>
-      <ul className="list">
-        {aisles.map((aisle) => (
-          <li key={aisle.id}>
-            {editing?.id === aisle.id ? (
-              <form
-                className="item-line"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (editing.name.trim() !== '') renameAisle(aisle.id, editing.name);
-                  setEditing(null);
-                }}
-              >
-                <Field label="Nom du rayon">
-                  <input value={editing.name} onChange={(e) => setEditing({ id: aisle.id, name: e.target.value })} autoFocus autoComplete="off" />
-                </Field>
-                <button type="button" className="button button-small" onClick={() => setEditing(null)}>
-                  Annuler
-                </button>
-                <button type="submit" className="button button-small button-primary">
-                  Enregistrer
-                </button>
-              </form>
-            ) : (
-              <div className="item-line">
-                <span className="item-text">{aisle.name}</span>
-                <button type="button" className="icon-button icon-button-small" aria-label={`Renommer ${aisle.name}`} onClick={() => setEditing({ id: aisle.id, name: aisle.name })}>
-                  <Icon name="pencil" />
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (newAisle.trim() === '') return;
-          createAisle(newAisle);
-          setNewAisle('');
-        }}
-      >
-        <Field label="Nouveau rayon">
-          <input value={newAisle} onChange={(e) => setNewAisle(e.target.value)} autoComplete="off" />
-        </Field>
-        <button type="submit" className="button" disabled={newAisle.trim() === ''}>
-          Ajouter
-        </button>
-      </form>
+      {hasLegacyAisles(items, shops) ? (
+        <div className="danger-zone">
+          <h3 className="group-title">Anciens rayons</h3>
+          <p>Les rayons sont maintenant propres à chaque magasin. Les anciens rayons communs ne servent plus.</p>
+          <FormError error={clearError} />
+          <button type="button" className="button button-danger button-block" disabled={clearing} onClick={() => void clearLegacy()}>
+            {clearing ? 'Vérification…' : 'Effacer les anciens rayons'}
+          </button>
+        </div>
+      ) : null}
 
       <CalendarSettings householdId={householdId} email={user.email} />
 

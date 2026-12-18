@@ -4,6 +4,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   getDocFromCache,
   increment,
   onSnapshot,
@@ -17,8 +18,9 @@ import {
 } from 'firebase/firestore';
 import { useSyncExternalStore } from 'react';
 import { addToListPatch, checkPatch, finishPatch, finishTargets, newItem, removeFromListPatch, restorePatch } from '../shared/list-actions.ts';
+import type { LegacyAislePlan } from '../shared/legacy-aisles.ts';
 import { collator, normalize } from '../shared/text.ts';
-import type { Aisle, Household, Item, ItemFields, PersonalCalendar, Photo, Shop, ShopKind, Task } from '../shared/types.ts';
+import type { Household, Item, ItemFields, PersonalCalendar, Photo, Shop, ShopKind, Task } from '../shared/types.ts';
 import { db } from './firebase.ts';
 
 export interface SyncInfo {
@@ -31,7 +33,6 @@ export interface DataState {
   household: Household | null;
   items: Item[];
   shops: Shop[];
-  aisles: Aisle[];
   tasks: Task[];
   taskPending: ReadonlySet<string>;
   tasksError: string | null;
@@ -57,7 +58,6 @@ const EMPTY: DataState = {
   household: null,
   items: [],
   shops: [],
-  aisles: [],
   tasks: [],
   taskPending: new Set(),
   tasksError: null,
@@ -75,8 +75,8 @@ const listeners = new Set<() => void>();
 let hid: string | null = null;
 let uid = '';
 let unsubs: Unsubscribe[] = [];
-const INITIAL_READY = { household: false, items: false, shops: false, aisles: false, tasks: false, user: false, personalTasks: false };
-const INITIAL_PENDING = { household: 0, items: 0, shops: 0, aisles: 0, tasks: 0, user: 0, personalTasks: 0 };
+const INITIAL_READY = { household: false, items: false, shops: false, tasks: false, user: false, personalTasks: false };
+const INITIAL_PENDING = { household: 0, items: 0, shops: 0, tasks: 0, user: 0, personalTasks: 0 };
 let ready = { ...INITIAL_READY };
 let pendingDocs = { ...INITIAL_PENDING };
 let fromCache = false;
@@ -110,7 +110,7 @@ function readError(code: string): string {
 }
 
 function listen(
-  col: 'items' | 'shops' | 'aisles' | 'tasks' | 'personalTasks',
+  col: 'items' | 'shops' | 'tasks' | 'personalTasks',
   ref: CollectionReference,
   apply: (snap: QuerySnapshot<DocumentData>) => void,
 ): Unsubscribe {
@@ -144,7 +144,7 @@ function listen(
   );
 }
 
-/** Starts seven live listeners: household, items, shops, aisles, shared tasks, user and personal tasks. */
+/** Starts six live listeners: household, items, shops, shared tasks, user and personal tasks. */
 export function startData(householdId: string, userId: string): void {
   stopData();
   hid = householdId;
@@ -178,20 +178,15 @@ export function startData(householdId: string, userId: string): void {
       },
     ),
     listen('items', col('items'), (snap) => {
-      // Documents written before "urgent", the due date and "Pour qui" lack those fields.
-      const items = snap.docs.map((d) => ({ urgent: false, dueDate: null, forWhom: null, ...(d.data() as Partial<Item>), id: d.id }) as Item);
+      // Documents written before "urgent", the due date, "Pour qui" and the rayon per shop lack those fields.
+      const items = snap.docs.map((d) => ({ urgent: false, dueDate: null, forWhom: null, aisleByShop: {}, ...(d.data() as Partial<Item>), id: d.id }) as Item);
       items.sort((a, b) => collator.compare(a.name, b.name));
       emit({ items });
     }),
     listen('shops', col('shops'), (snap) => {
-      const shops = snap.docs.map((d) => ({ ...(d.data() as Omit<Shop, 'id'>), id: d.id }));
+      const shops = snap.docs.map((d) => ({ aisles: [], aisleOrder: [], ...(d.data() as Partial<Shop>), id: d.id }) as Shop);
       shops.sort((a, b) => a.sortOrder - b.sortOrder || collator.compare(a.name, b.name));
       emit({ shops });
-    }),
-    listen('aisles', col('aisles'), (snap) => {
-      const aisles = snap.docs.map((d) => ({ ...(d.data() as Omit<Aisle, 'id'>), id: d.id }));
-      aisles.sort((a, b) => a.defaultOrder - b.defaultOrder || collator.compare(a.name, b.name));
-      emit({ aisles });
     }),
     listen('tasks', col('tasks'), (snap) => {
       const tasks = snap.docs.map((d) => ({ ...(d.data() as Omit<Task, 'id'>), id: d.id }));
@@ -369,7 +364,8 @@ export function createShop(name: string, kind: ShopKind): string {
   const shop: Omit<Shop, 'id'> = {
     name: name.trim(),
     kind,
-    aisleOrder: state.aisles.map((a) => a.id),
+    aisles: [],
+    aisleOrder: [],
     sortOrder: state.shops.reduce((max, s) => Math.max(max, s.sortOrder), -1) + 1,
     archived: false,
     createdAt: now,
@@ -379,25 +375,42 @@ export function createShop(name: string, kind: ShopKind): string {
   return id;
 }
 
-export function updateShop(id: string, patch: Partial<Pick<Shop, 'name' | 'kind' | 'aisleOrder' | 'sortOrder' | 'archived'>>): void {
+export function updateShop(id: string, patch: Partial<Pick<Shop, 'name' | 'kind' | 'aisles' | 'sortOrder' | 'archived'>>): void {
   fire(updateDoc(doc(db, 'households', hid!, 'shops', id), { ...patch, updatedAt: Date.now() }));
 }
 
-export function createAisle(name: string): string {
-  const now = Date.now();
-  const id = doc(col('aisles')).id;
-  const aisle: Omit<Aisle, 'id'> = {
-    name: name.trim(),
-    defaultOrder: state.aisles.reduce((max, a) => Math.max(max, a.defaultOrder), -1) + 1,
-    createdAt: now,
-    updatedAt: now,
-  };
-  fire(setDoc(doc(db, 'households', hid!, 'aisles', id), aisle));
-  return id;
+/** A fresh id for a rayon of a shop. */
+export function newAisleId(): string {
+  return doc(col('shops')).id;
 }
 
-export function renameAisle(id: string, name: string): void {
-  fire(updateDoc(doc(db, 'households', hid!, 'aisles', id), { name: name.trim(), updatedAt: Date.now() }));
+/** The ids of the old household-wide rayon documents, read from the server once. Throws Error('offline') when it cannot. */
+export async function readLegacyAisleIds(): Promise<string[]> {
+  if (!hid || (typeof navigator !== 'undefined' && !navigator.onLine)) throw new Error('offline');
+  try {
+    const snap = await getDocs(col('aisles'));
+    return snap.docs.map((d) => d.id);
+  } catch {
+    throw new Error('offline');
+  }
+}
+
+/**
+ * One-time cleanup: deletes the old rayon documents, sets aisleId to null on items and aisleOrder to [] on shops.
+ * Batches of at most BATCH_LIMIT, fired (never awaited).
+ */
+export function clearLegacyAisles(plan: LegacyAislePlan): void {
+  const now = Date.now();
+  const ops: ((batch: ReturnType<typeof writeBatch>) => void)[] = [
+    ...plan.aisleIds.map((id) => (b: ReturnType<typeof writeBatch>) => b.delete(doc(db, 'households', hid!, 'aisles', id))),
+    ...plan.itemIds.map((id) => (b: ReturnType<typeof writeBatch>) => b.update(itemRef(id), { aisleId: null, updatedAt: now, updatedBy: uid })),
+    ...plan.shopIds.map((id) => (b: ReturnType<typeof writeBatch>) => b.update(doc(db, 'households', hid!, 'shops', id), { aisleOrder: [], updatedAt: now })),
+  ];
+  for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const op of ops.slice(i, i + BATCH_LIMIT)) op(batch);
+    fire(batch.commit());
+  }
 }
 
 /** The full photo of an item: from the phone's copy when it is the current version, else from the server. Null if unavailable. */

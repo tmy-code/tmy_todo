@@ -8,12 +8,12 @@ import { Icon } from '../icons.tsx';
 import { navigate } from '../router.ts';
 import { QuickAdd } from './QuickAdd.tsx';
 
-/** The list as seen in one shop: its aisles in the shop's order, one big tap per article to tick it. */
+/** The list as seen in one shop: its rayons in the shop's order, one big tap per article to tick it. */
 export function ShopView({ shopId }: { shopId: string }) {
-  const { items, shops, aisles } = useData();
+  const { items, shops } = useData();
   const shop = shops.find((s) => s.id === shopId);
   if (!shop) return <NotFound />;
-  const { sections, remaining, checkedHere } = shopSections(items, shop, aisles);
+  const { sections, remaining, checkedHere } = shopSections(items, shop);
 
   function toggle(item: Item) {
     setChecked(item.id, !item.checked, shopId);
@@ -35,7 +35,8 @@ export function ShopView({ shopId }: { shopId: string }) {
       ) : (
         sections.map((section) => (
           <section key={section.key}>
-            <h2 className="group-title">{section.title}</h2>
+            {/* A shop with no rayons has one "À acheter" list: its heading would add nothing on screen. */}
+            <h2 className={sections.length === 1 && section.key === 'all' ? 'visually-hidden' : 'group-title'}>{section.title}</h2>
             <ul className="list">
               {section.rows.map((item) => (
                 <li key={item.id} className={`shop-row${item.checked ? ' shop-row-checked' : ''}`}>

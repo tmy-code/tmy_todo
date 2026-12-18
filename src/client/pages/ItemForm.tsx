@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EVERYONE, forWhomOptions } from '../../shared/for-whom.ts';
 import { todayKey } from '../../shared/priority.ts';
+import { aislePickerShops, sameAisleMap, setAisleFor } from '../../shared/shop-aisles.ts';
 import type { ItemFields, ShopKind } from '../../shared/types.ts';
 import { ChoiceChips, confirmDelete, Field, FormError, ItemThumb, Layout, NotFound } from '../components.tsx';
 import { addToList, createShop, deleteItem, loadPhoto, removeFromList, restoreItem, saveItem, undoAddToList, useData, writeContext, type PhotoChange } from '../data.ts';
@@ -12,15 +13,15 @@ import { goBack } from '../router.ts';
 
 type SavedPhoto = { status: 'none' } | { status: 'loading' } | { status: 'ready'; src: string } | { status: 'unavailable' };
 
-const EMPTY: ItemFields = { name: '', brand: '', quantity: '', note: '', aisleId: null, shopIds: [], urgent: false, dueDate: null, forWhom: null };
+const EMPTY: ItemFields = { name: '', brand: '', quantity: '', note: '', aisleByShop: {}, shopIds: [], urgent: false, dueDate: null, forWhom: null };
 
 /** Creates an article (`itemId` null) or edits one: tapping an article anywhere opens this form. */
 export function ItemForm({ itemId }: { itemId: string | null }) {
-  const { items, shops, aisles, household } = useData();
+  const { items, shops, household } = useData();
   const forWhomChoices = forWhomOptions(household, writeContext().uid);
   const item = itemId ? items.find((i) => i.id === itemId) : undefined;
   const initial: ItemFields = item
-    ? { name: item.name, brand: item.brand, quantity: item.quantity, note: item.note, aisleId: item.aisleId, shopIds: item.shopIds, urgent: item.urgent, dueDate: item.dueDate, forWhom: item.forWhom }
+    ? { name: item.name, brand: item.brand, quantity: item.quantity, note: item.note, aisleByShop: item.aisleByShop, shopIds: item.shopIds, urgent: item.urgent, dueDate: item.dueDate, forWhom: item.forWhom }
     : EMPTY;
   const [fields, setFields] = useState<ItemFields>(initial);
   const [photo, setPhoto] = useState<PhotoChange | undefined>(undefined);
@@ -53,7 +54,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
       fields.brand !== start.current.brand ||
       fields.quantity !== start.current.quantity ||
       fields.note !== start.current.note ||
-      fields.aisleId !== start.current.aisleId ||
+      !sameAisleMap(fields.aisleByShop, start.current.aisleByShop) ||
       fields.shopIds.join() !== start.current.shopIds.join() ||
       fields.urgent !== start.current.urgent ||
       fields.dueDate !== start.current.dueDate ||
@@ -73,6 +74,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
   if (itemId && !item) return saved.current ? null : <NotFound />;
 
   const set = <K extends keyof ItemFields>(key: K, value: ItemFields[K]) => setFields((f) => ({ ...f, [key]: value }));
+  const pickerShops = aislePickerShops(shops, fields.shopIds);
   const shownThumb = photo?.kind === 'set' ? photo.thumb : photo?.kind === 'remove' ? null : (item?.thumb ?? null);
 
   async function choosePhoto(source: 'camera' | 'gallery') {
@@ -267,11 +269,6 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
         ) : null}
 
         <div className="field">
-          <span className="field-label">Rayon</span>
-          <ChoiceChips label="Rayon" options={aisles.map((a) => ({ value: a.id, label: a.name }))} value={fields.aisleId ? [fields.aisleId] : []} onChange={(v) => set('aisleId', v[0] ?? null)} />
-        </div>
-
-        <div className="field">
           <span className="field-label">Magasins</span>
           <ChoiceChips label="Magasins" multiple options={shopOptions} value={fields.shopIds} onChange={(v) => set('shopIds', v)} />
           <span className="field-hint">Sans magasin choisi, l’article apparaît dans tous les magasins.</span>
@@ -314,6 +311,23 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
             </button>
           )}
         </div>
+
+        {pickerShops.map((shop) => (
+          <div className="field" key={shop.id}>
+            <span className="field-label">Rayon chez {shop.name}</span>
+            <ChoiceChips
+              label={`Rayon chez ${shop.name}`}
+              options={shop.aisles.map((a) => ({ value: a.id, label: a.name }))}
+              value={fields.aisleByShop[shop.id] ? [fields.aisleByShop[shop.id]!] : []}
+              onChange={(v) => set('aisleByShop', setAisleFor(fields.aisleByShop, shop.id, v[0] ?? null))}
+            />
+          </div>
+        ))}
+        {pickerShops.length === 0 ? (
+          <span className="field-hint">
+            Pour ranger l’article par rayon, ajoute des rayons à un magasin dans <a href="#/magasins">Réglages &gt; Magasins</a>.
+          </span>
+        ) : null}
 
         <Field label="Note" hint="Ce qui compte à l’achat, par ex. « pas trop coulant »">
           <textarea value={fields.note} onChange={(e) => set('note', e.target.value)} rows={3} />

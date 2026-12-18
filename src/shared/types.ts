@@ -83,18 +83,19 @@ export interface UserDoc {
   personalCalendar?: PersonalCalendar | null;
 }
 
-export interface Aisle {
+/** A rayon of one shop. Its position in Shop.aisles is the walking order. */
+export interface ShopAisle {
   id: string;
   name: string;
-  defaultOrder: number;
-  createdAt: number;
-  updatedAt: number;
 }
 
 export interface Shop {
   id: string;
   name: string;
   kind: ShopKind;
+  /** This shop's rayons in walking order. Missing in older documents (read as []). */
+  aisles: ShopAisle[];
+  /** Legacy (household-wide rayons): always [] now; still written on new shops because older apps read it. */
   aisleOrder: string[];
   sortOrder: number;
   archived: boolean;
@@ -109,7 +110,10 @@ export interface Item {
   brand: string;
   quantity: string;
   note: string;
+  /** Legacy, always null: kept so older apps can save their form. */
   aisleId: string | null;
+  /** "Rayon chez …": shopId -> ShopAisle.id. Missing in older documents (read as {}). Unknown ids mean no rayon. */
+  aisleByShop: Record<string, string>;
   shopIds: string[];
   /** `data:image/webp;base64,...`, at most 16 000 characters. */
   thumb: string | null;
@@ -146,4 +150,4 @@ export interface Photo {
   updatedAt: number;
 }
 
-export type ItemFields = Pick<Item, 'name' | 'brand' | 'quantity' | 'note' | 'aisleId' | 'shopIds' | 'urgent' | 'dueDate' | 'forWhom'>;
+export type ItemFields = Pick<Item, 'name' | 'brand' | 'quantity' | 'note' | 'aisleByShop' | 'shopIds' | 'urgent' | 'dueDate' | 'forWhom'>;

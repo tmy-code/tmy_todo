@@ -1,4 +1,4 @@
-import { homeSections, remainingByShop } from '../../shared/shop-view.ts';
+import { homeRows, remainingByShop } from '../../shared/shop-view.ts';
 import type { Item, Shop } from '../../shared/types.ts';
 import { ForWhomChip, ItemThumb, Layout, PriorityChips, ShopChips } from '../components.tsx';
 import { finishShopping, removeFromList, restoreItem, useData } from '../data.ts';
@@ -36,9 +36,9 @@ function removeWithUndo(item: Item) {
 
 /** The home screen: pick the shop you are in, see the whole list, add an article in two taps. */
 export function Home() {
-  const { items, shops, aisles, household } = useData();
+  const { items, shops, household } = useData();
   const left = remainingByShop(items, shops);
-  const sections = homeSections(items, aisles);
+  const rows = homeRows(items);
   const onList = items.filter((i) => i.onList);
   const checked = onList.filter((i) => i.checked);
   const names = household?.memberNames ?? {};
@@ -69,35 +69,30 @@ export function Home() {
       {onList.length === 0 ? (
         <p className="empty">Ta liste est vide. Ajoute un article juste en dessous.</p>
       ) : (
-        sections.map((section) => (
-          <section key={section.key}>
-            <h3 className="group-title">{section.title}</h3>
-            <ul className="list">
-              {section.rows.map((item) => (
-                <li key={item.id}>
-                  <div className="item-line">
-                    <ItemThumb item={item} />
-                    <a className="item-text" href={`#/article/${item.id}`}>
-                      <span className="item-name">{item.name}</span>
-                      {item.brand || item.quantity ? <span className="item-sub">{[item.brand, item.quantity].filter(Boolean).join(' · ')}</span> : null}
-                      <ForWhomChip forWhom={item.forWhom} />
-                      <PriorityChips item={item} />
-                      <ShopChips shopIds={item.shopIds} shops={shops} />
-                      {item.checked ? (
-                        <span className="chip chip-by">
-                          <Icon name="check" /> acheté{item.checkedBy ? ` par ${names[item.checkedBy] ?? 'quelqu’un'}` : ''}
-                        </span>
-                      ) : null}
-                    </a>
-                    <button type="button" className="icon-button icon-button-small" aria-label={`Retirer ${item.name} de la liste`} onClick={() => removeWithUndo(item)}>
-                      <Icon name="close" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
+        <ul className="list">
+          {rows.map((item) => (
+            <li key={item.id}>
+              <div className="item-line">
+                <ItemThumb item={item} />
+                <a className="item-text" href={`#/article/${item.id}`}>
+                  <span className="item-name">{item.name}</span>
+                  {item.brand || item.quantity ? <span className="item-sub">{[item.brand, item.quantity].filter(Boolean).join(' · ')}</span> : null}
+                  <ForWhomChip forWhom={item.forWhom} />
+                  <PriorityChips item={item} />
+                  <ShopChips shopIds={item.shopIds} shops={shops} />
+                  {item.checked ? (
+                    <span className="chip chip-by">
+                      <Icon name="check" /> acheté{item.checkedBy ? ` par ${names[item.checkedBy] ?? 'quelqu’un'}` : ''}
+                    </span>
+                  ) : null}
+                </a>
+                <button type="button" className="icon-button icon-button-small" aria-label={`Retirer ${item.name} de la liste`} onClick={() => removeWithUndo(item)}>
+                  <Icon name="close" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
       {checked.length > 0 ? (
         <button type="button" className="button button-block" onClick={clearBought}>

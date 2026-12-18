@@ -62,6 +62,7 @@ export function newItem(name: string, now: number, uid: string, onList: boolean)
     quantity: '',
     note: '',
     aisleId: null,
+    aisleByShop: {},
     shopIds: [],
     thumb: null,
     photoVersion: 0,

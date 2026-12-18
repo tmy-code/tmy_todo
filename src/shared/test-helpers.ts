@@ -1,4 +1,4 @@
-import type { Aisle, Item, Shop, Task } from './types.ts';
+import type { Item, Shop, Task } from './types.ts';
 import { normalize } from './text.ts';
 
 /** A complete Item for tests, with only what a test cares about overridden. */
@@ -11,6 +11,7 @@ export function makeItem(name: string, over: Partial<Item> = {}): Item {
     quantity: '',
     note: '',
     aisleId: null,
+    aisleByShop: {},
     shopIds: [],
     thumb: null,
     photoVersion: 0,
@@ -34,12 +35,8 @@ export function makeItem(name: string, over: Partial<Item> = {}): Item {
   };
 }
 
-export function makeAisle(id: string, defaultOrder: number, name = id): Aisle {
-  return { id, name, defaultOrder, createdAt: 1, updatedAt: 1 };
-}
-
 export function makeShop(id: string, over: Partial<Shop> = {}): Shop {
-  return { id, name: id, kind: 'store', aisleOrder: [], sortOrder: 0, archived: false, createdAt: 1, updatedAt: 1, ...over };
+  return { id, name: id, kind: 'store', aisles: [], aisleOrder: [], sortOrder: 0, archived: false, createdAt: 1, updatedAt: 1, ...over };
 }
 
 export function makeTask(title: string, over: Partial<Task> = {}): Task {
