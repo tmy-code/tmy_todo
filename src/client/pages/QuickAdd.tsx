@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import { itemHref, subLine } from '../../shared/categories.ts';
 import { exactMatch, suggest } from '../../shared/search.ts';
 import { availableIn } from '../../shared/shop-view.ts';
 import type { Item } from '../../shared/types.ts';
 import { addToList, createItemOnList, deleteItem, undoAddToList } from '../data.ts';
-import { ItemThumb } from '../components.tsx';
+import { CategoryChip, ItemThumb } from '../components.tsx';
 import { Icon } from '../icons.tsx';
 import { showToast } from '../feedback.ts';
 import { navigate } from '../router.ts';
 
 /** The toast's second button: open the new line's form to add a brand, a quantity or a photo. */
-const refine = (id: string) => ({ label: 'Préciser', run: () => navigate(`/article/${id}`) });
+const refine = (item: Pick<Item, 'id' | 'kind'>) => ({ label: 'Préciser', run: () => navigate(itemHref(item).slice(1)) });
 
 /** How far the on-screen keyboard covers the page, when the WebView does not shrink for it. */
 export function useKeyboardOffset(): number {
@@ -72,7 +73,7 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
     } else {
       const addShop = shopId && !availableIn(item, shopId) ? shopId : undefined;
       addToList(item.id, addShop);
-      showToast(`${item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(item.id, addShop) }, refine(item.id));
+      showToast(`${item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(item.id, addShop) }, refine(item));
     }
     done();
   }
@@ -80,7 +81,7 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
   function addNew() {
     const name = typed;
     const id = createItemOnList(name);
-    showToast(`${name} ajouté`, { label: 'Annuler', run: () => deleteItem(id) }, refine(id));
+    showToast(`${name} ajouté`, { label: 'Annuler', run: () => deleteItem(id) }, refine({ id, kind: 'article' }));
     done();
   }
 
@@ -110,7 +111,8 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
                 <ItemThumb item={item} />
                 <span className="item-text">
                   <span className="item-name">{item.name}</span>
-                  {item.brand || item.quantity ? <span className="item-sub">{[item.brand, item.quantity].filter(Boolean).join(' · ')}</span> : null}
+                  {subLine(item) ? <span className="item-sub">{subLine(item)}</span> : null}
+                  {item.kind === 'category' ? <CategoryChip /> : null}
                 </span>
                 {item.onList ? <span className="chip chip-neutral">Déjà dans la liste</span> : <span className="chip">Ajouter</span>}
               </button>

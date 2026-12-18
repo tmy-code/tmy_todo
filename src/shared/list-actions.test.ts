@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addToListPatch, checkPatch, finishPatch, finishTargets, newItem, removeFromListPatch, restorePatch } from './list-actions.ts';
-import { makeItem } from './test-helpers.ts';
+import { addToListPatch, checkPatch, chooseRefPatch, finishPatch, finishTargets, newCategory, newItem, removeFromListPatch, restorePatch } from './list-actions.ts';
+import { makeItem, makeRef } from './test-helpers.ts';
 
 describe('patches', () => {
   it('adds to the list freshly unticked', () => {
@@ -61,5 +61,35 @@ describe('newItem', () => {
     const item = newItem('  Crème fraîche ', 5, 'u', true);
     expect(item).toMatchObject({ name: 'Crème fraîche', nameKey: 'creme fraiche', onList: true, listAddedAt: 5, useCount: 1, photoVersion: 0, thumb: null });
     expect(newItem('x', 5, 'u', false)).toMatchObject({ onList: false, listAddedAt: null, useCount: 0 });
+  });
+});
+
+describe('product references', () => {
+  const ticked = makeItem('a', {
+    onList: true, checked: true, checkedAt: 7, checkedShopId: 's1', checkedRefId: 'r1',
+    refs: [makeRef('Réf', { id: 'r1' })],
+  });
+  it('finishPatch records a purchase only when a reference was taken', () => {
+    const patch = finishPatch(ticked, 20, 'u');
+    expect(patch.refs?.[0]?.purchases).toEqual([{ at: 7, shopId: 's1' }]);
+    expect(patch.checkedRefId).toBeNull();
+    expect(finishPatch({ ...ticked, checkedRefId: null }, 20, 'u')).not.toHaveProperty('refs');
+  });
+  it('clears the reference on tick, untick and add to the list', () => {
+    expect(checkPatch(true, 's1', 10, 'u').checkedRefId).toBeNull();
+    expect(checkPatch(false, 's1', 10, 'u').checkedRefId).toBeNull();
+    expect(addToListPatch(10, 'u').checkedRefId).toBeNull();
+  });
+  it('restorePatch brings back the references and the one taken', () => {
+    const after = { ...ticked, ...finishPatch(ticked, 20, 'u') };
+    expect({ ...after, ...restorePatch(ticked) }).toEqual(ticked);
+  });
+  it('chooseRefPatch sets or clears the reference', () => {
+    expect(chooseRefPatch('r1', 5, 'u')).toMatchObject({ checkedRefId: 'r1', updatedAt: 5 });
+    expect(chooseRefPatch(null, 5, 'u').checkedRefId).toBeNull();
+  });
+  it('newCategory is a new item of kind category', () => {
+    expect(newCategory(' Petit déjeuner ', 5, 'u', false)).toMatchObject({ kind: 'category', name: 'Petit déjeuner', categoryIds: [], refs: [], checkedRefId: null });
+    expect(newItem('x', 5, 'u', false)).toMatchObject({ kind: 'article' });
   });
 });

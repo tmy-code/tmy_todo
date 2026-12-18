@@ -26,6 +26,16 @@ The app is in French; code uses the English names on the right. Use the French w
 | Sans rayon | `NO_AISLE` | The section of the articles with no rayon (or a deleted one) in a shop. |
 | À acheter | `TO_BUY` | The single section of a shop that has no rayons. |
 | Effacer les anciens rayons | `clearLegacyAisles` | One-time cleanup of the old household-wide rayons. |
+| Catégorie | `kind: 'category'` | An item that groups articles (« Petit déjeuner »). It goes on the list and is ticked like an article. |
+| Articles de la catégorie | `categoryIds` | On each article: the ids of the categories it belongs to (at most 20). |
+| Choisir | `CategoryPicker`, `chooseFromCategory` | The screen to pick which articles of a category to buy: at home they go on the list, in a shop they are ticked. |
+| Cocher sans choisir | `setChecked(category, true, shopId)` | Ticks the category in a shop without picking an article. |
+| Référence | `ProductRef`, `refs` | A product of an article (« Marque Exemple 500 g »), at most 10 per article. |
+| A plu, N’a pas plu | `opinion` (`'liked'`, `'disliked'`) | The household's opinion of a reference (one for both). |
+| Achats | `purchases` | When (and where) a reference was bought, at most 12, recorded by « Terminer les courses ». |
+| Code-barres | `barcode` | The digits of a reference's barcode (8, 12, 13 or 14), typed. |
+| Référence prise | `checkedRefId` | The reference taken while the article is ticked. |
+| Acheté il y a… | `formatSince` | How long ago an article was last bought (« Jamais acheté » if never). |
 | Foyer | `household` | The two people who share the list. Both members see shared tasks. |
 | Coché, Acheté | `checked` | An article ticked in a shop while shopping. |
 | Urgent | `urgent` | An article to buy first: shown with a red chip, at the top of its aisle. Cleared once bought or taken off the list. |

@@ -10,7 +10,7 @@ All data lives in Firestore. Everything of a household is under `households/{hid
 | `households/{hid}/tasks/{id}` | `Task`: `title`, `note`, `place`, `slot`, `dueDate`, `claimedBy`, `claimedAt`, `done`, `doneAt`, `doneBy`, `deletedAt`, optional `purgeAfter`, `calendarRev`, `calendarSyncedRev`, `calendarEvent`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` |
 | `households/{hid}/aisles/{id}` | Legacy household-wide rayons: read-only, emptied by the cleanup (older apps still listen to it) |
 | `households/{hid}/shops/{id}` | `Shop`: `name`, `kind`, `aisles` (`[{id, name}]` in walking order, at most 60), `aisleOrder` (legacy, always `[]`), `sortOrder`, `archived`, `createdAt`, `updatedAt` |
-| `households/{hid}/items/{id}` | `Item`: the memory **and** the list state (`onList`, `checked`…), `aisleByShop` (`{shopId: rayon id}`, at most 50), `aisleId` (legacy, always null), `thumb` at most 16 000 characters |
+| `households/{hid}/items/{id}` | `Item`: the memory **and** the list state (`onList`, `checked`…), `aisleByShop` (`{shopId: rayon id}`, at most 50), `aisleId` (legacy, always null), `thumb` at most 16 000 characters, `kind` (`'article'` or `'category'`, missing = article), `categoryIds` (at most 20), `refs` (product references, at most 10, each with at most 12 `purchases`), `checkedRefId` (see « Catégories et références ») |
 | `households/{hid}/photos/{itemId}` | `Photo`: `version`, `data` (data URI, target about 140 000 characters, 300 000 at most), `width`, `height`, `updatedAt` |
 
 Rules of thumb:
@@ -32,6 +32,18 @@ A rayon belongs to one shop (`Shop.aisles`, in walking order); an item says its 
 - Older apps: new items still get `aisleId: null` and the cleanup sets it to `null` (never deletes it), because the old form writes `undefined` when it is missing and Firestore rejects that. New shops still get `aisleOrder: []` (the old `effectiveAisleOrder` crashes without it). The rules keep READ access on `aisles`, and writing it is refused except deleting; an older app cannot create rayons any more.
 - One-time cleanup (Réglages > « Effacer les anciens rayons », shown only while old data exists): reads the old rayon documents from the server, shows a dialog with the counts (rayons, articles, magasins), then deletes the documents, sets `aisleId` to null on items and `aisleOrder` to `[]` on shops, in batches of at most 400. No Undo. A later change may remove the cleanup, the legacy fields and the `aisles` read rule once both phones run the per-shop version.
 - Quota: a rayon edit is one write on the shop document; the cleanup is a one-off burst of at most a few hundred writes.
+
+## Catégories et références
+
+ADR 0008. Phase 1 adds no collection and no listener: there stay six.
+
+- A category is an item with `kind: 'category'`. It keeps all the list behaviour (rayons per shop, Urgent, À acheter avant le, Pour qui, ticking, Terminer les courses, Annuler). Older apps see it as a plain article they can tick and clear; they ignore the new fields and, writing only the fields they change, never wipe them.
+- Membership lives on the article: `categoryIds[]` (an article can be in several categories). An id of a deleted category is ignored when read, never rewritten.
+- A reference is `{id, name (1 to 80), barcode ('' or 8, 12, 13, 14 digits, the code only), opinion ('liked' | 'disliked' | null), purchases [{at, shopId}] (oldest first, at most 12), createdAt}`, inside the article's `refs`. The array is always rebuilt from the live item at the moment of the write; the last write wins if both phones edit references at the same time (accepted). The shops where a reference was bought come from its `purchases`.
+- `checkedRefId` is the reference taken while the article is ticked. It only counts while `checked` is true; every patch that ticks, unticks or adds to the list sets it back to null. « Terminer les courses » (`finishPatch`) adds the purchase (`at` = `checkedAt`, `shopId` = `checkedShopId`) to that reference in the same write it already makes, so Annuler (`restorePatch`) undoes it too.
+- Older apps: a category appears as an article; if they finish the shopping, the purchase is not recorded; a stale `checkedRefId` is ignored (it only counts while `checked`).
+- Rules (`firestore.rules`) only check sizes: `kind` in the two values, `categoryIds` at most 20, `refs` at most 10, `checkedRefId` null or a string of at most 128 characters. The content of `refs` is checked in the code (`src/shared/product-refs.ts`).
+- Quota: picking N articles from a category is N + 1 writes (one batch); choosing a reference is 1 write; recording a purchase adds no write. An article with 10 references and 12 purchases each weighs about 6.5 KB.
 
 ## Shared tasks
 

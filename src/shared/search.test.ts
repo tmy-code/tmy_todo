@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { exactMatch, suggest } from './search.ts';
-import { makeItem } from './test-helpers.ts';
+import { makeItem, makeRef } from './test-helpers.ts';
 
 describe('suggest', () => {
   const items = [
@@ -61,5 +61,14 @@ describe('exactMatch', () => {
   it('does not match a prefix or an empty query', () => {
     expect(exactMatch(items, 'creme')).toBeUndefined();
     expect(exactMatch(items, '')).toBeUndefined();
+  });
+});
+
+describe('suggest with references', () => {
+  it('matches the words of a reference name at rank 2, after the name and the brand', () => {
+    const byName = makeItem('Brioche', { id: 'n' });
+    const byRef = makeItem('Gâteau', { id: 'r', refs: [makeRef('Brioche tressée Exemple')] });
+    expect(suggest([byRef, byName], 'tress').map((i) => i.id)).toEqual(['r']);
+    expect(suggest([byRef, byName], 'brioche').map((i) => i.id)).toEqual(['n', 'r']);
   });
 });

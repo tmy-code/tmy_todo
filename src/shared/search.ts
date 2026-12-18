@@ -12,7 +12,8 @@ function rank(item: Item, q: string, qWords: string[]): number | null {
   const inName = qWords.every((w) => nameWords.some((n) => n.startsWith(w)));
   if (item.nameKey.startsWith(q)) return 0;
   if (inName) return 1;
-  const inBoth = qWords.every((w) => nameWords.some((n) => n.startsWith(w)) || brandWords.some((b) => b.startsWith(w)));
+  const refWords = (item.refs ?? []).flatMap((r) => words(normalize(r.name)));
+  const inBoth = qWords.every((w) => nameWords.some((n) => n.startsWith(w)) || brandWords.some((b) => b.startsWith(w)) || refWords.some((r) => r.startsWith(w)));
   return inBoth ? 2 : null;
 }
 
