@@ -117,6 +117,43 @@ describe('a member', () => {
     await assertFails(updateDoc(doc(db, 'households/h1'), { otherNames: 'Léo' }));
   });
 
+  describe('the product catalogue', () => {
+    const entry = { name: 'Marque Exemple 500 g', at: 1 };
+    const map = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(4000000000000 + i), entry]));
+
+    it('lets a member set, overwrite and remove an entry', async () => {
+      const db = alice();
+      await assertSucceeds(updateDoc(doc(db, 'households/h1'), { 'products.3000000000001': entry }));
+      await assertSucceeds(updateDoc(doc(db, 'households/h1'), { 'products.3000000000001': { name: 'Autre nom', at: 2 } }));
+      await assertSucceeds(updateDoc(doc(db, 'households/h1'), { 'products.3000000000001': deleteField() }));
+    });
+
+    it('accepts an eviction and an add in one patch', async () => {
+      const db = alice();
+      await assertSucceeds(updateDoc(doc(db, 'households/h1'), { 'products.3000000000001': entry }));
+      await assertSucceeds(updateDoc(doc(db, 'households/h1'), { 'products.3000000000002': entry, 'products.3000000000001': deleteField() }));
+    });
+
+    it('refuses a products field that is not a map, or more than 600 entries', async () => {
+      const db = alice();
+      await assertFails(updateDoc(doc(db, 'households/h1'), { products: 'x' }));
+      await assertSucceeds(updateDoc(doc(db, 'households/h1'), { products: map(600) }));
+      await assertFails(updateDoc(doc(db, 'households/h1'), { products: map(601) }));
+    });
+
+    it('is closed to a non-member and to an invited user joining', async () => {
+      await assertFails(updateDoc(doc(mallory(), 'households/h1'), { 'products.3000000000001': entry }));
+      await assertFails(
+        updateDoc(doc(bob(), 'households/h1'), {
+          memberUids: ['alice', 'bob'],
+          invitedEmails: [],
+          'memberNames.bob': 'Bob',
+          'products.3000000000001': entry,
+        }),
+      );
+    });
+  });
+
   it('marks an article for someone, or for everyone', async () => {
     const db = alice();
     await assertSucceeds(updateDoc(doc(db, 'households/h1/items/i1'), { forWhom: 'p1' }));

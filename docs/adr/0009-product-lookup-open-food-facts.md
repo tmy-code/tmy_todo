@@ -12,7 +12,7 @@ After « Scanner le code-barres » on a reference whose name is empty, the phone
 - **When.** Only after a successful scan, and only if the name is empty. A typed barcode is not looked up. A name typed while the lookup runs is never overwritten.
 - **Answer.** `src/shared/product-lookup.ts` (`nameFromLookup`, tested) reads `product_name_fr`, `product_name` and `brands`. The name is filled in the form and saved only when the user saves.
 - **Failures.** Unknown product: a toast « Produit inconnu, tape son nom. ». Offline, an error or no answer in 5 s: nothing changes and no message, the user types the name as before.
-- **Nothing is stored** from the answer except the name the user saves.
+- **Storage.** The found name is also kept in the household catalogue, and a barcode already in the catalogue is not looked up (ADR 0010).
 
 ## Rejected
 

@@ -1,6 +1,7 @@
 import { arrayRemove, arrayUnion, collection, deleteField, doc, getDoc, getDocs, limit, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
-import { reportWriteError, writeContext } from './data.ts';
+import { getDataState, reportWriteError, writeContext } from './data.ts';
 import { db } from './firebase.ts';
+import { cataloguePatch } from '../shared/product-catalogue.ts';
 import { seedDocs } from '../shared/seed.ts';
 import { bumpOpenPlannedTasks } from './task-data.ts';
 import type { AgendaRef, Household, HouseholdCalendar } from '../shared/types.ts';
@@ -128,4 +129,13 @@ export function setPersonalCalendar(cal: AgendaRef | null): void {
   const personalCalendar = cal ? { id: cal.id, name: cal.name, setAt: Date.now() } : null;
   updateDoc(doc(db, 'users', uid), { personalCalendar }).catch(reportWriteError);
   if (cal) bumpOpenPlannedTasks('personal');
+}
+
+/** Keeps a barcode's name in the household catalogue (ADR 0010). 'lookup' never replaces an entry; 'user' (saved reference) does. Does nothing when nothing changes. */
+export function rememberProduct(barcode: string, name: string, source: 'lookup' | 'user'): void {
+  const patch = cataloguePatch(getDataState().household?.products, barcode, name, Date.now(), source === 'user');
+  if (!patch) return;
+  const fields: Record<string, unknown> = { [`products.${patch.barcode}`]: patch.entry };
+  for (const k of patch.evict) fields[`products.${k}`] = deleteField();
+  updateDoc(doc(db, 'households', writeContext().hid), fields).catch(reportWriteError);
 }
