@@ -9,6 +9,7 @@ import { confirmAction, showToast } from '../feedback.ts';
 import { formatDateTime } from '../format.ts';
 import { Icon } from '../icons.tsx';
 import { isAndroidApp, scanBarcode, setLeaveGuard } from '../native.ts';
+import { lookupProductName } from '../product-lookup.ts';
 import { goBack } from '../router.ts';
 
 /** "A plu" / "N’a pas plu": a word and a colour, never the colour alone. */
@@ -103,6 +104,10 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
   const [barcode, setBarcode] = useState(existing?.barcode ?? '');
   const [opinion, setOpinion] = useState<RefOpinion>(existing?.opinion ?? null);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [looking, setLooking] = useState(false);
+  // The name as typed now, read after the lookup's await so it never overwrites what was typed meanwhile.
+  const nameNow = useRef(name);
+  nameNow.current = name;
   const start = useRef({ name: existing?.name ?? '', barcode: existing?.barcode ?? '', opinion: existing?.opinion ?? null });
   const saved = useRef(false);
 
@@ -157,13 +162,27 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
         showToast('Ce code n’est pas un code-barres de produit.');
         return;
       }
-      setBarcode(normalizeBarcode(code));
+      const clean = normalizeBarcode(code);
+      setBarcode(clean);
+      if (nameNow.current.trim() === '') void fillName(clean);
     } catch (e) {
       if (e instanceof Error && e.message === 'module-installing') {
         showToast('Le scanner s’installe. Réessaie dans un instant.');
         return;
       }
       showToast('Le scan n’a pas marché. Tape les chiffres sous le code.');
+    }
+  }
+
+  async function fillName(code: string) {
+    setLooking(true);
+    const result = await lookupProductName(code);
+    setLooking(false);
+    if (nameNow.current.trim() !== '') return;
+    if (result === 'unknown') showToast('Produit inconnu, tape son nom.');
+    else if (result !== 'failed') {
+      setName(result.name);
+      setNameError(null);
     }
   }
 
@@ -194,7 +213,7 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
       >
         <p className="muted">{item.name}</p>
         {full ? <p className="banner banner-error">10 références au plus. Supprime-en une d’abord.</p> : null}
-        <Field label="Nom" error={nameError} hint="Par ex. « Marque Exemple 500 g »">
+        <Field label="Nom" error={nameError} hint={looking ? <span role="status">Recherche du produit…</span> : 'Par ex. « Marque Exemple 500 g »'}>
           <input
             value={name}
             onChange={(e) => {

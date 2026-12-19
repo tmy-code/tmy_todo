@@ -38,7 +38,7 @@ Naming: the project, package, container and NAS folder are snake_case (`tmy_todo
 
 ## No server: Firebase only
 
-The phones talk only to Firebase (Spark plan: Authentication with Google, Firestore with its offline cache), to GitHub Releases and to the Google Calendar API (`googleapis.com/calendar/v3`, `oauth2.googleapis.com/revoke`; ADR 0006). There is no Cloud Function, no Cloud Storage and no billing account, and there must never be one: if a quota is exceeded, calls fail until the daily reset, without any charge (ADR 0001).
+The phones talk only to Firebase (Spark plan: Authentication with Google, Firestore with its offline cache), to GitHub Releases and to the Google Calendar API (`googleapis.com/calendar/v3`, `oauth2.googleapis.com/revoke`; ADR 0006) and, after a barcode scan, to Open Food Facts (`world.openfoodfacts.org/api/v2/product`, the barcode only; ADR 0009). There is no Cloud Function, no Cloud Storage and no billing account, and there must never be one: if a quota is exceeded, calls fail until the daily reset, without any charge (ADR 0001).
 
 - The security rules (`firestore.rules`) are the **only access control**. Change them only with a test in `test/rules/`, and run `npm run test:rules` (needs a JDK 21 on `PATH`).
 - **Never `await` a Firestore write in the UI.** Offline, its promise only resolves once the server answers. Fire the write, let the live listener show the result, and send the `.catch` to `reportWriteError` (`src/client/data.ts` does this for every write).

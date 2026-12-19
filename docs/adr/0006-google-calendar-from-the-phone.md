@@ -4,7 +4,7 @@ status: accepted
 
 # Google Agenda from the phones: one-way sync of planned tasks
 
-A task with a date (its `slot`) appears as an event in the household's Google agenda. The sync runs on the phones, straight against the Google Calendar API, so the app keeps needing no server of its own (ADR 0001). This is the only exception to "the phones talk only to Firebase and GitHub": `https://www.googleapis.com/calendar/v3` and, to disconnect, `https://oauth2.googleapis.com/revoke`.
+A task with a date (its `slot`) appears as an event in the household's Google agenda. The sync runs on the phones, straight against the Google Calendar API, so the app keeps needing no server of its own (ADR 0001). This is an exception (the other is Open Food Facts, ADR 0009) to "the phones talk only to Firebase and GitHub": `https://www.googleapis.com/calendar/v3` and, to disconnect, `https://oauth2.googleapis.com/revoke`.
 
 ## How it works
 
