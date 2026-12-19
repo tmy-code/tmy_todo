@@ -45,5 +45,6 @@ The app is in French; code uses the English names on the right. Use the French w
 | Terminer les courses | `finishShopping` | Takes the articles ticked in this shop off the list. |
 | Je suis à… | shop picker | The home screen's buttons: one per physical shop. Online shops get their own section below, « À commander en ligne ». |
 | Ajout rapide | quick add (`QuickAdd`) | The field at the bottom of the home screen. |
+| Ajouter une tâche | `TaskQuickAdd`, `parseTask` | The field at the bottom of Tâches. It reads natural French (« demain 9h », « pendant 45 min », « avant vendredi », `@lieu`, `#perso`, `!moi`) into the task's fields; recognized words are highlighted and shown as chips that can be dismissed. |
 | Magasin non choisi | no shop (`shopIds` empty) | An article with no shop appears in every shop, under this heading. |
 | Photo | `thumb`, `photos/{itemId}` | A small thumbnail in the article, the full photo in its own document. |

@@ -13,6 +13,16 @@ A shared shopping list and tasks for a household of two, on two Android phones (
 | [docs/adr/](docs/adr/) | Changing the backend (Firebase, no server), photos, the Android app or the NAS backup |
 | [docs/firebase-setup.md](docs/firebase-setup.md) | Setting up Firebase, the signing key, the phones or the backup key (owner steps) |
 
+## Where the code is
+
+- `src/shared/`: pure logic, no React and no Firebase, each file with its `*.test.ts` next to it. Put any rule you can test here (dates, sorting, what a write changes) and keep the screens thin. Types: `types.ts`; limits: `limits.ts`.
+- `src/client/data.ts` (articles, shops, household) and `src/client/task-data.ts` (tasks): every Firestore write and the live listeners. Screens never call Firestore directly.
+- `src/client/pages/`: one screen per file; `components.tsx` and `feedback.ts` hold the shared pieces (toast with Undo, confirm dialog); `format.ts` the French dates and counts.
+- `src/client/calendar/` (Google Agenda), `src/client/updater/` (in-app updates), `src/client/native.ts` (Android-only behaviour).
+- `firestore.rules` with `test/rules/`; `backup/` (NAS exporter); `scripts/` (build, phone driver, rules deploy).
+
+Before calling a change done: `npm run typecheck` and `npm test`, plus `npm run test:rules` if the rules changed, and a check on the phone (`npm run phone`) for a screen change.
+
 ## Commands
 
 - `npm run typecheck` (app and tests; must be clean) and `npm run typecheck:backup` (the NAS exporter; needs `npm ci --prefix backup` first).
