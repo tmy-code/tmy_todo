@@ -21,6 +21,13 @@ const DURATIONS = [
   { value: '180', label: '3 h' },
 ];
 
+/** The usual durations, plus an unusual one typed in the quick-add field (« pendant 45 min »), so it shows as chosen. */
+function durationOptions(current: number): { value: string; label: string }[] {
+  if (DURATIONS.some((d) => d.value === String(current))) return DURATIONS;
+  const label = current % 60 === 0 ? `${current / 60} h` : current > 60 ? `${Math.floor(current / 60)} h ${String(current % 60).padStart(2, '0')}` : `${current} min`;
+  return [...DURATIONS, { value: String(current), label }].sort((a, b) => Number(a.value) - Number(b.value));
+}
+
 /** Where the task stands in Google Agenda, under the heading of the screen. */
 function AgendaLine({ status, name, personal }: { status: CalendarStatus; name: string | null; personal: boolean }) {
   let text: string | null = null;
@@ -195,7 +202,7 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
             <span className="field-label">Durée</span>
             <ChoiceChips
               label="Durée"
-              options={DURATIONS}
+              options={durationOptions(slot.durationMin)}
               value={[String(slot.durationMin)]}
               onChange={([next]) => next && setFields({ ...fields, slot: { ...slot, durationMin: Number(next) } })}
             />
