@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatSince } from '../../shared/categories.ts';
 import { MAX_REFS, REF_NAME_MAX } from '../../shared/limits.ts';
+import { catalogueName } from '../../shared/product-catalogue.ts';
 import { barcodeError, lastPurchase, normalizeBarcode, refShopIds, refsForChoice } from '../../shared/product-refs.ts';
 import type { Item, ProductRef, RefOpinion } from '../../shared/types.ts';
 import { ChoiceChips, confirmDelete, Field, GuardedLink, Layout, NotFound, SaveButton } from '../components.tsx';
@@ -8,6 +9,7 @@ import { addProductRef, deleteProductRef, deletePurchase, recordPurchase, restor
 import { confirmAction, showToast } from '../feedback.ts';
 import { formatDateTime } from '../format.ts';
 import { Icon } from '../icons.tsx';
+import { rememberProduct } from '../household.ts';
 import { isAndroidApp, scanBarcode, setLeaveGuard } from '../native.ts';
 import { lookupProductName } from '../product-lookup.ts';
 import { goBack } from '../router.ts';
@@ -96,7 +98,7 @@ export function ProductRefSection({ item }: { item: Item }) {
 
 /** Creates (`refId` 'nouvelle') or edits one product reference of an article, with its purchases. */
 export function ProductRefForm({ itemId, refId }: { itemId: string; refId: string }) {
-  const { items, shops } = useData();
+  const { items, shops, household } = useData();
   const item = items.find((i) => i.id === itemId);
   const existing = item?.refs?.find((r) => r.id === refId);
   const creating = refId === 'nouvelle';
@@ -139,6 +141,7 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
     setLeaveGuard(null);
     if (creating) addProductRef(itemId, { name, barcode, opinion }, false);
     else updateProductRef(itemId, refId, { name, barcode, opinion });
+    if (normalizeBarcode(barcode) !== '') rememberProduct(barcode, name, 'user');
     goBack(back);
   }
 
@@ -164,7 +167,13 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
       }
       const clean = normalizeBarcode(code);
       setBarcode(clean);
-      if (nameNow.current.trim() === '') void fillName(clean);
+      if (nameNow.current.trim() === '') {
+        const known = catalogueName(household?.products, clean);
+        if (known) {
+          setName(known);
+          setNameError(null);
+        } else void fillName(clean);
+      }
     } catch (e) {
       if (e instanceof Error && e.message === 'module-installing') {
         showToast('Le scanner s’installe. Réessaie dans un instant.');
@@ -178,6 +187,7 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
     setLooking(true);
     const result = await lookupProductName(code);
     setLooking(false);
+    if (result !== 'unknown' && result !== 'failed') rememberProduct(code, result.name, 'lookup');
     if (nameNow.current.trim() !== '') return;
     if (result === 'unknown') showToast('Produit inconnu, tape son nom.');
     else if (result !== 'failed') {

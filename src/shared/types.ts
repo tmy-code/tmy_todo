@@ -13,7 +13,18 @@ export interface Household {
   calendar?: HouseholdCalendar | null;
   /** People of the household without an account (a child…), `{id: prénom}`. Missing in older documents. */
   otherNames?: Record<string, string>;
+  /** Household product catalogue (ADR 0010). Missing in older documents. */
+  products?: ProductCatalogue;
 }
+
+/** A product the household scanned or named (ADR 0010). `at`: client epoch ms of the last write. */
+export interface CatalogueEntry {
+  name: string;
+  at: number;
+}
+
+/** Barcode (digits, as normalizeBarcode returns them) to entry. */
+export type ProductCatalogue = Record<string, CatalogueEntry>;
 
 export type TaskScope = 'household' | 'personal';
 

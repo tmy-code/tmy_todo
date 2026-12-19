@@ -57,6 +57,11 @@ service cloud.firestore {
       return !('otherNames' in d) || (d.otherNames is map && d.otherNames.size() <= 10);
     }
 
+    // Household product catalogue (docs/adr/0010): {barcode: {name, at}}; the code keeps 500 and checks the content.
+    function validProducts(d) {
+      return !('products' in d) || (d.products is map && d.products.size() <= 600);
+    }
+
     match /households/{hid} {
       allow read: if isMember(hid) || invited(resource.data);
 
@@ -72,8 +77,8 @@ service cloud.firestore {
         (isMember(hid)
           && request.resource.data.memberUids == resource.data.memberUids
           && request.resource.data.invitedEmails.size() <= 5
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'invitedEmails', 'memberNames', 'calendar', 'otherNames'])
-          && validCalendar(request.resource.data) && validOtherNames(request.resource.data))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'invitedEmails', 'memberNames', 'calendar', 'otherNames', 'products'])
+          && validCalendar(request.resource.data) && validOtherNames(request.resource.data) && validProducts(request.resource.data))
         // An invited user joins: appends itself to the members and removes its own invite, nothing else.
         || (invited(resource.data)
           && request.resource.data.memberUids == resource.data.memberUids.concat([request.auth.uid])

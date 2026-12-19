@@ -6,7 +6,7 @@ All data lives in Firestore. Everything of a household is under `households/{hid
 |---|---|
 | `users/{uid}` | `householdId`, optional `personalCalendar` (null or `{id, name, setAt}`) |
 | `users/{uid}/tasks/{id}` | `Task` with the same fields as a shared task |
-| `households/{hid}` | `name`, `memberUids[]`, `memberNames{uid: prénom}`, `invitedEmails[]` (lower case), `createdAt`, `createdBy`, `schemaVersion: 1`, optional `calendar` (null or `{id, name, setBy, setAt}`), optional `otherNames{id: prénom}` (people without an account, at most 10) |
+| `households/{hid}` | `name`, `memberUids[]`, `memberNames{uid: prénom}`, `invitedEmails[]` (lower case), `createdAt`, `createdBy`, `schemaVersion: 1`, optional `calendar` (null or `{id, name, setBy, setAt}`), optional `otherNames{id: prénom}` (people without an account, at most 10), optional `products{barcode: {name, at}}` (household product catalogue, at most 500, rules 600) |
 | `households/{hid}/tasks/{id}` | `Task`: `title`, `note`, `place`, `slot`, `dueDate`, `claimedBy`, `claimedAt`, `done`, `doneAt`, `doneBy`, `deletedAt`, optional `purgeAfter`, `calendarRev`, `calendarSyncedRev`, `calendarEvent`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` |
 | `households/{hid}/aisles/{id}` | Legacy household-wide rayons: read-only, emptied by the cleanup (older apps still listen to it) |
 | `households/{hid}/shops/{id}` | `Shop`: `name`, `kind`, `aisles` (`[{id, name}]` in walking order, at most 60), `aisleOrder` (legacy, always `[]`), `sortOrder`, `archived`, `createdAt`, `updatedAt` |
@@ -45,6 +45,15 @@ ADR 0008. Phase 1 adds no collection and no listener: there stay six.
 - Rules (`firestore.rules`) only check sizes: `kind` in the two values, `categoryIds` at most 20, `refs` at most 10, `checkedRefId` null or a string of at most 128 characters. The content of `refs` is checked in the code (`src/shared/product-refs.ts`).
 - Quota: picking N articles from a category is N + 1 writes (one batch); choosing a reference is 1 write; recording a purchase adds no write. An article with 10 references and 12 purchases each weighs about 6.5 KB.
 
+## Catalogue des produits
+
+ADR 0010. A map `products` in the household document: `{barcode (digits only): {name (1 to 80), at (client epoch ms of the last write)}}`. At most 500 entries (`MAX_CATALOGUE`); the rules allow 600.
+
+- Written only by `rememberProduct` (`src/client/household.ts`), as dotted-path patches (`products.<barcode>`). When a new barcode would pass 500, the same patch removes the entries with the oldest `at` with `deleteField()`.
+- A scan fills the catalogue with the Open Food Facts name (never replacing an entry); saving a reference with a barcode writes its name (replacing a different one).
+- Rules only check that `products` is a map of at most 600 entries; the content is checked in the code (`src/shared/product-catalogue.ts`).
+- Older apps ignore it. The nightly export already includes it (household documents are copied as they are).
+
 ## Shared tasks
 
 The six live listeners cover the household, items, shops, shared tasks, the user document and personal tasks. A task read error leaves shopping available. Older clients ignore tasks and the optional calendar. The schema version stays 1.
@@ -65,6 +74,8 @@ Personal tasks use the same revision, deletion and Undo logic with the member’
 ## Expected quota use
 
 With two phones and about 300 items (Spark: 50 000 reads and 20 000 writes a day, 10 GiB a month of egress, 1 GiB stored): reads 2 to 5 thousand a day, writes under 300 a day, storage about 35 MB, egress about 100 MB a month.
+
+The product catalogue adds a few writes a day, and at most about 70 KB (the full map) is re-sent with the household document on each change.
 
 The two extra listeners read one user document and only that user’s personal tasks on initial load, then changed documents. Tasks should add fewer than 100 writes per day for the household. Calendar sync adds about one write per synced task (`calendarSyncedRev`, `calendarEvent`) and one more per removed tombstone; Google Calendar calls do not count against Firebase.
 
