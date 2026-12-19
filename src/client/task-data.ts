@@ -44,8 +44,8 @@ export function createTask(fields: Partial<TaskFields> & { title: string }, clai
   return ref.id;
 }
 
-export function undoQuickTask(id: string): void {
-  fireWrite(deleteDoc(taskRef('household', id)));
+export function undoQuickTask(id: string, scope: TaskScope = 'household'): void {
+  fireWrite(deleteDoc(taskRef(scope, id)));
 }
 
 export function saveTask(before: ScopedTask, fields: TaskFields): void {

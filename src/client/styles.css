@@ -1151,6 +1151,94 @@ h2.section-title {
   background: var(--bg);
 }
 
+/* Natural-language task input: the understood words are marked on a copy of the text drawn behind the field, which is
+   transparent. The copy has the field's box (padding, border width, font) so the marks sit under the right letters:
+   keep .parsed-mirror in step with the global `input` rule (padding, border, font-size) and the line height below. */
+.quick-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quick-add-row .button {
+  flex: none;
+  padding: 10px 16px;
+}
+
+.parsed-field {
+  position: relative;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.quick-add .parsed-field input {
+  position: relative;
+  background: transparent;
+  line-height: 26px;
+  font-variant-ligatures: none;
+}
+
+.parsed-mirror {
+  position: absolute;
+  inset: 0;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 1.05rem;
+  line-height: 26px;
+  font-variant-ligatures: none;
+  white-space: pre;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+}
+
+.parsed-mirror mark {
+  color: transparent;
+  background: var(--elevated);
+  border-radius: 4px;
+  text-decoration: underline 2px var(--text-2);
+  text-underline-offset: 4px;
+}
+
+/* One row that scrolls sideways, so the bar keeps its height while typing. */
+.parsed-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chip-parsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: 44px;
+  padding: 4px 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-parsed .chip-dismiss {
+  margin-left: 2px;
+  opacity: 0.8;
+}
+
+.parsed-hint {
+  margin: 6px 0 0;
+}
+
 .quick-add-extra {
   margin-top: 12px;
   padding-top: 12px;

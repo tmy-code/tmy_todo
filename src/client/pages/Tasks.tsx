@@ -133,7 +133,7 @@ export function Tasks({ draft, onDraftChange }: { draft: string; onDraftChange: 
           <TaskRows rows={rows} today={today} />
         </section>
       ))}
-      <TaskQuickAdd disabled={!!tasksError} text={draft} setText={onDraftChange} />
+      <TaskQuickAdd disabled={!!tasksError} today={today} text={draft} setText={onDraftChange} />
     </Layout>
   );
 }
