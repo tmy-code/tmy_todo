@@ -24,7 +24,10 @@ const DURATIONS = [
 /** The usual durations, plus an unusual one typed in the quick-add field (« pendant 45 min »), so it shows as chosen. */
 function durationOptions(current: number): { value: string; label: string }[] {
   if (DURATIONS.some((d) => d.value === String(current))) return DURATIONS;
-  const label = current % 60 === 0 ? `${current / 60} h` : current > 60 ? `${Math.floor(current / 60)} h ${String(current % 60).padStart(2, '0')}` : `${current} min`;
+  const hours = Math.floor(current / 60);
+  const minutes = current % 60;
+  // Same style as the usual choices: « 45 min », « 2 h », « 1 h 30 min ».
+  const label = [hours ? `${hours} h` : '', minutes ? `${minutes} min` : ''].filter(Boolean).join(' ');
   return [...DURATIONS, { value: String(current), label }].sort((a, b) => Number(a.value) - Number(b.value));
 }
 

@@ -101,33 +101,45 @@ export function TaskQuickAdd({ disabled, today, text, setText }: { disabled: boo
         </div>
       ) : null}
       <p className="visually-hidden" aria-live="polite">{understood.length ? `Compris : ${understood.map((c) => c.label).join(', ')}` : ''}</p>
-      <label className="field">
-        <span className="field-label">Ajouter une tâche</span>
-        <span className="parsed-field">
-          <span ref={mirror} className="parsed-mirror" aria-hidden="true">{marked(text, parsed)}</span>
-          <input
-            ref={input}
-            type="text"
-            disabled={disabled}
-            value={text}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? 'task-quick-add-error' : undefined}
-            onChange={(e) => {
-              change(e.target.value);
-              requestAnimationFrame(syncScroll);
-            }}
-            onScroll={syncScroll}
-            onSelect={syncScroll}
-            onFocus={() => document.body.classList.add('quick-add-focused')}
-            onBlur={() => document.body.classList.remove('quick-add-focused')}
-            enterKeyHint="done"
-            maxLength={200}
-            autoComplete="off"
-            autoCapitalize="sentences"
-            placeholder="Dentiste lundi 14h @cabinet"
-          />
-        </span>
-      </label>
+      <div className="field">
+        <label className="field-label" htmlFor="task-quick-add">Ajouter une tâche</label>
+        <div className="quick-add-row">
+          <span className="parsed-field">
+            <span ref={mirror} className="parsed-mirror" aria-hidden="true">{marked(text, parsed)}</span>
+            <input
+              ref={input}
+              id="task-quick-add"
+              type="text"
+              disabled={disabled}
+              value={text}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'task-quick-add-error' : undefined}
+              onChange={(e) => {
+                change(e.target.value);
+                requestAnimationFrame(syncScroll);
+              }}
+              onScroll={syncScroll}
+              onSelect={syncScroll}
+              onFocus={() => document.body.classList.add('quick-add-focused')}
+              onBlur={() => document.body.classList.remove('quick-add-focused')}
+              enterKeyHint="send"
+              maxLength={200}
+              autoComplete="off"
+              autoCapitalize="sentences"
+              placeholder="Dentiste lundi 14h @cabinet"
+            />
+          </span>
+          <button
+            type="submit"
+            className="button button-primary"
+            disabled={disabled || !text.trim()}
+            // Keep the focus (and the keyboard) in the field.
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            Ajouter
+          </button>
+        </div>
+      </div>
       {error ? <p id="task-quick-add-error" className="field-error parsed-hint" role="alert">{error}</p> : null}
       {!text && !error ? (
         <p className="field-hint parsed-hint">Tu peux écrire quand (demain 9h), @lieu, #perso pour toi seul, !moi si tu t’en occupes.</p>
