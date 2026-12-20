@@ -11,6 +11,7 @@ All data lives in Firestore. Everything of a household is under `households/{hid
 | `households/{hid}/aisles/{id}` | Legacy household-wide rayons: read-only, emptied by the cleanup (older apps still listen to it) |
 | `households/{hid}/shops/{id}` | `Shop`: `name`, `kind`, `aisles` (`[{id, name}]` in walking order, at most 60), `aisleOrder` (legacy, always `[]`), `sortOrder`, `archived`, `createdAt`, `updatedAt` |
 | `households/{hid}/items/{id}` | `Item`: the memory **and** the list state (`onList`, `checked`…), `aisleByShop` (`{shopId: rayon id}`, at most 50), `aisleId` (legacy, always null), `thumb` at most 16 000 characters, `kind` (`'article'` or `'category'`, missing = article), `categoryIds` (at most 20), `refs` (product references, at most 10, each with at most 12 `purchases`), `checkedRefId` (see « Catégories et références ») |
+| `households/{hid}/trips/{id}` | `Trip`: `date` (client epoch ms of « Terminer les courses »), `shopId` (or null), `finishedBy`, `lines` (at most 200, each `{itemId, name, refId, barcode}`) |
 | `households/{hid}/photos/{itemId}` | `Photo`: `version`, `data` (data URI, target about 140 000 characters, 300 000 at most), `width`, `height`, `updatedAt` |
 
 Rules of thumb:
@@ -37,7 +38,7 @@ A rayon belongs to one shop (`Shop.aisles`, in walking order); an item says its 
 
 ADR 0008. Phase 1 adds no collection and no listener: there stay six.
 
-- A category is an item with `kind: 'category'`. It keeps all the list behaviour (rayons per shop, Urgent, À acheter avant le, Pour qui, ticking, Terminer les courses, Annuler). Older apps see it as a plain article they can tick and clear; they ignore the new fields and, writing only the fields they change, never wipe them.
+- A category is an item with `kind: 'category'`. It keeps all the list behaviour (rayons per shop, Urgent, À acheter avant le, Pour qui, ticking, Terminer les courses, Annuler). This app no longer ticks a category on its own (in a shop the user picks at least one article, see Choisir); older apps may still tick one, and unticking it stays possible. Older apps see it as a plain article they can tick and clear; they ignore the new fields and, writing only the fields they change, never wipe them.
 - Membership lives on the article: `categoryIds[]` (an article can be in several categories). An id of a deleted category is ignored when read, never rewritten.
 - A reference is `{id, name (1 to 80), barcode ('' or 8, 12, 13, 14 digits, the code only), opinion ('liked' | 'disliked' | null), purchases [{at, shopId}] (oldest first, at most 12), createdAt}`, inside the article's `refs`. The array is always rebuilt from the live item at the moment of the write; the last write wins if both phones edit references at the same time (accepted). The shops where a reference was bought come from its `purchases`.
 - `checkedRefId` is the reference taken while the article is ticked. It only counts while `checked` is true; every patch that ticks, unticks or adds to the list sets it back to null. « Terminer les courses » (`finishPatch`) adds the purchase (`at` = `checkedAt`, `shopId` = `checkedShopId`) to that reference in the same write it already makes, so Annuler (`restorePatch`) undoes it too.
@@ -71,14 +72,27 @@ Keeping personal tasks under the existing user document lets older apps (1.42) c
 
 Personal tasks use the same revision, deletion and Undo logic with the member’s own agenda. Until the member picks one, planned tasks stay in the app. The phone skips personal sync if the household later selects the same agenda.
 
+## Historique des courses
+
+ADR 0011. One document `households/{hid}/trips/{id}` per « Terminer les courses » that has at least one article line (categories are left out).
+
+- Fields: `date` (client epoch ms of the finish), `shopId` (null for « Sans magasin »), `finishedBy` (uid), `lines` (at most 200, `MAX_TRIP_LINES`; each `{itemId, name, refId, barcode}`, the article as it was at the finish; `refId` and `barcode` can be set later by a scan).
+- Written by `finishShopping` in the same batch as the items; Annuler deletes it in that batch. Later updates touch only `lines`.
+- Read on demand by « Historique » and « Sortie » (cache first, then server, 20 per page): no listener, still six.
+- Purge: when « Historique » opens (once per session, online), up to 100 trips older than 365 days are deleted in one batch.
+- Scan (`matchScan`, `tripScanWrite`, `applyTripScan`): by barcode, then by catalogue name, else the user picks the article. The purchase `{at: trip.date, shopId}` is added to the reference unless the line already had that reference or the reference already has a purchase with that `at`. Item refs and the trip line change in one batch.
+- Rules: `trips` is in the allowed list; `validTrip` checks the keys, `date` is an int, `finishedBy` is the user on create, at most 200 lines, and an update changes only `lines`. The content of the lines is checked in the code.
+- NAS archive: after each export, `backup/trip-archive.ts` merges the trips of the export folder into `archive/courses-<year>.json` and `.csv` (Excel: `;`, BOM). Entries are never removed, so the archive outlives the 365 days of the app.
+- Older apps ignore `trips`.
+
 ## Expected quota use
 
 With two phones and about 300 items (Spark: 50 000 reads and 20 000 writes a day, 10 GiB a month of egress, 1 GiB stored): reads 2 to 5 thousand a day, writes under 300 a day, storage about 35 MB, egress about 100 MB a month.
 
-The product catalogue adds a few writes a day, and at most about 70 KB (the full map) is re-sent with the household document on each change.
+The history adds one write per finish and per Annuler, a scan at most two writes (plus at most one catalogue write), and a history page at most 20 reads plus one purge query a session; no new listener. The product catalogue adds a few writes a day, and at most about 70 KB (the full map) is re-sent with the household document on each change.
 
 The two extra listeners read one user document and only that user’s personal tasks on initial load, then changed documents. Tasks should add fewer than 100 writes per day for the household. Calendar sync adds about one write per synced task (`calendarSyncedRev`, `calendarEvent`) and one more per removed tombstone; Google Calendar calls do not count against Firebase.
 
 ## Future versions (not built)
 
-v3 adds `projects/` and an optional `projectId` to tasks. v4 adds `meals/`, which fill items through `addToListPatch`. A new collection must be added to the allowed list in `firestore.rules`. The household model and the generic NAS exporter (which exports every collection it finds) need no redesign for these.
+v3 adds `projects/` and an optional `projectId` to tasks. v4 adds `meals/`, which fill items through `addToListPatch`. A new collection must be added to the allowed list in `firestore.rules` (`trips` is already there). The household model and the generic NAS exporter (which exports every collection it finds) need no redesign for these.

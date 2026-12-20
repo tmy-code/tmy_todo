@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nextRunAt, shouldCatchUp } from './export-plan.ts';
 import { exportOnce } from './firestore-export.ts';
+import { updateTripArchive } from './trip-archive.ts';
 
 // The NAS exporter (docs/adr/0004). It only reads Firestore, with a read-only service account whose key file is named by
 // GOOGLE_APPLICATION_CREDENTIALS. Nothing secret is ever logged.
@@ -48,6 +49,7 @@ async function runExport(): Promise<boolean> {
   const now = new Date();
   try {
     const result = await exportOnce({ db, root: DATA_DIR, now, keep: KEEP, log, projectId: await projectId(), timeZone: TIME_ZONE });
+    await updateTripArchive(DATA_DIR, result.name, TIME_ZONE, log);
     await writeLastRun({ ok: true, at: now.toISOString(), name: result.name });
     return true;
   } catch (e) {

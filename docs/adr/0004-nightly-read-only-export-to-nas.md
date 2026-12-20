@@ -10,6 +10,8 @@ It uses a service account with the single role **Cloud Datastore Viewer**, so it
 
 The exporter is generic: it walks `listCollections()` recursively, so the collections of later versions are exported with no code change. Photo documents are only fetched for the items whose photo file is missing.
 
+The yearly shopping archive (`archive/`) is built from these export folders: see ADR 0011.
+
 ## Considered Options
 
 - **`gcloud firestore export`** — rejected: it writes to Cloud Storage, which needs billing.

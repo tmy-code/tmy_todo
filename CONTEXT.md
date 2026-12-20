@@ -29,7 +29,9 @@ The app is in French; code uses the English names on the right. Use the French w
 | Catégorie | `kind: 'category'` | An item that groups articles (« Petit déjeuner »). It goes on the list and is ticked like an article. |
 | Articles de la catégorie | `categoryIds` | On each article: the ids of the categories it belongs to (at most 20). |
 | Choisir | `CategoryPicker`, `chooseFromCategory` | The screen to pick which articles of a category to buy: at home they go on the list, in a shop they are ticked. |
-| Cocher sans choisir | `setChecked(category, true, shopId)` | Ticks the category in a shop without picking an article. |
+| Historique | `History`, `/historique` | The trips of « Terminer les courses », newest first, kept one year in the app (ADR 0011). |
+| Sortie de courses | `Trip`, `households/{hid}/trips` | One « Terminer les courses »: date, shop, who, the articles bought. Screen « Sortie » (`TripView`). |
+| Scanner les produits | `applyTripScan`, `matchScan` | On a trip, scan what was bought: it sets the reference and records the purchase (Android app only). |
 | Référence | `ProductRef`, `refs` | A product of an article (« Marque Exemple 500 g »), at most 10 per article. |
 | A plu, N’a pas plu | `opinion` (`'liked'`, `'disliked'`) | The household's opinion of a reference (one for both). |
 | Achats | `purchases` | When (and where) a reference was bought, at most 12, recorded by « Terminer les courses ». |

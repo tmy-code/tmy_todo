@@ -1,0 +1,104 @@
+import { collection, doc, getDoc, getDocFromCache, getDocs, getDocsFromCache, limit, orderBy, query, where, writeBatch, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { REF_NAME_MAX } from '../shared/limits.ts';
+import { normalizeBarcode } from '../shared/product-refs.ts';
+import { retentionCutoff, tripScanWrite } from '../shared/trips.ts';
+import type { ProductRef, Trip } from '../shared/types.ts';
+import { fireWrite, getDataState, itemDocRef, refsPatch, writeContext } from './data.ts';
+import { db } from './firebase.ts';
+
+export const TRIP_PAGE = 20;
+
+function tripsCol() {
+  return collection(db, 'households', writeContext().hid, 'trips');
+}
+
+function toTrip(d: QueryDocumentSnapshot<DocumentData>): Trip {
+  return { id: d.id, ...(d.data() as Omit<Trip, 'id'>) };
+}
+
+/** Newest first, `before` = date of the last trip shown (null for the first page). 'server' throws Error('offline') when it cannot. */
+export async function loadTrips(before: number | null, source: 'cache' | 'server'): Promise<Trip[]> {
+  const q = query(tripsCol(), ...(before ? [where('date', '<', before)] : []), orderBy('date', 'desc'), limit(TRIP_PAGE));
+  if (source === 'cache') return (await getDocsFromCache(q)).docs.map(toTrip);
+  if (!navigator.onLine) throw new Error('offline');
+  try {
+    return (await getDocs(q)).docs.map(toTrip);
+  } catch {
+    throw new Error('offline');
+  }
+}
+
+/** Cache first, then server; null when unavailable. */
+export async function loadTrip(id: string): Promise<Trip | null | 'offline'> {
+  const ref = doc(tripsCol(), id);
+  try {
+    const cached = await getDocFromCache(ref);
+    if (cached.exists()) return { id, ...(cached.data() as Omit<Trip, 'id'>) };
+  } catch {
+    // Not in the phone's copy.
+  }
+  if (!navigator.onLine) return 'offline';
+  try {
+    const snap = await getDoc(ref);
+    return snap.exists() ? { id, ...(snap.data() as Omit<Trip, 'id'>) } : null;
+  } catch {
+    return 'offline';
+  }
+}
+
+let purged = false;
+
+/** Once per session, online only: deletes up to 100 trips older than 365 days in one batch (fired). */
+export function purgeOldTrips(): void {
+  if (purged || !navigator.onLine) return;
+  purged = true;
+  // shortcut: 100 per session, enough for one trip a day
+  getDocs(query(tripsCol(), where('date', '<', retentionCutoff(Date.now())), limit(100)))
+    .then((snap) => {
+      if (snap.empty) return;
+      const batch = writeBatch(db);
+      snap.docs.forEach((d) => batch.delete(d.ref));
+      fireWrite(batch.commit());
+    })
+    .catch(() => undefined);
+}
+
+/** Records a scanned product on a trip line: the reference, its purchase (no duplicate) and the line, in one batch. */
+export function applyTripScan(
+  trip: Trip,
+  lineIndex: number,
+  barcode: string,
+  choice: { refId: string } | { name: string },
+): { trip: Trip } | { error: 'max-refs' | 'not-found' } {
+  const line = trip.lines[lineIndex];
+  const item = line ? getDataState().items.find((i) => i.id === line.itemId) : undefined;
+  if (!item) return { error: 'not-found' };
+  const { hid } = writeContext();
+  const choiceArg: { refId: string } | { newRef: ProductRef } =
+    'refId' in choice
+      ? choice
+      : {
+          newRef: {
+            id: doc(collection(db, 'households', hid, 'items')).id,
+            name: choice.name.trim().slice(0, REF_NAME_MAX),
+            barcode: normalizeBarcode(barcode),
+            opinion: null,
+            purchases: [],
+            createdAt: Date.now(),
+          },
+        };
+  let write;
+  try {
+    write = tripScanWrite(trip, lineIndex, item, barcode, choiceArg);
+  } catch (e) {
+    if (e instanceof Error && e.message === 'max-refs') return { error: 'max-refs' };
+    throw e;
+  }
+  if (write.refs || write.lines) {
+    const batch = writeBatch(db);
+    if (write.refs) batch.update(itemDocRef(item.id), refsPatch(write.refs));
+    if (write.lines) batch.update(doc(tripsCol(), trip.id), { lines: write.lines });
+    fireWrite(batch.commit());
+  }
+  return { trip: { ...trip, lines: write.lines ?? trip.lines } };
+}

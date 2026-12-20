@@ -20,6 +20,7 @@ import { useSyncExternalStore } from 'react';
 import { addToListPatch, checkPatch, chooseRefPatch, finishPatch, finishTargets, newCategory, newItem, removeFromListPatch, restorePatch } from '../shared/list-actions.ts';
 import { MAX_CATEGORY_IDS, REF_NAME_MAX } from '../shared/limits.ts';
 import { addRef, appendPurchase, normalizeBarcode, removePurchase, removeRef, updateRef } from '../shared/product-refs.ts';
+import { newTrip } from '../shared/trips.ts';
 import { availableIn } from '../shared/shop-view.ts';
 import type { LegacyAislePlan } from '../shared/legacy-aisles.ts';
 import { collator, normalize } from '../shared/text.ts';
@@ -258,13 +259,15 @@ function fire(promise: Promise<unknown>): void {
 
 export { fire as fireWrite };
 
-function col(name: 'items' | 'shops' | 'aisles' | 'photos' | 'tasks') {
+function col(name: 'items' | 'shops' | 'aisles' | 'photos' | 'tasks' | 'trips') {
   return collection(db, 'households', hid!, name);
 }
 
 function itemRef(id: string) {
   return doc(db, 'households', hid!, 'items', id);
 }
+
+export { itemRef as itemDocRef };
 
 function findItem(id: string): Item | undefined {
   return state.items.find((i) => i.id === id);
@@ -308,20 +311,21 @@ export function setChecked(itemId: string, checked: boolean, shopId: string): vo
 export function finishShopping(shopId: string | null): { count: number; undo: () => void } {
   const targets = finishTargets(state.items, shopId);
   const now = Date.now();
-  for (let i = 0; i < targets.length; i += BATCH_LIMIT) {
-    const batch = writeBatch(db);
-    for (const item of targets.slice(i, i + BATCH_LIMIT)) batch.update(itemRef(item.id), finishPatch(item, now, uid));
-    fire(batch.commit());
-  }
+  type Op = (b: ReturnType<typeof writeBatch>) => void;
+  // The trip (history, ADR 0011) is written in the same batch as the items, and Annuler deletes it in the same batch.
+  const trip = newTrip(targets, shopId, now, uid);
+  const tripRef = trip ? doc(col('trips')) : null;
+  inBatches([
+    ...(tripRef ? [((b) => b.set(tripRef, trip)) as Op] : []),
+    ...targets.map((item): Op => (b) => b.update(itemRef(item.id), finishPatch(item, now, uid))),
+  ]);
   return {
     count: targets.length,
-    undo: () => {
-      for (let i = 0; i < targets.length; i += BATCH_LIMIT) {
-        const batch = writeBatch(db);
-        for (const item of targets.slice(i, i + BATCH_LIMIT)) batch.update(itemRef(item.id), restorePatch(item));
-        fire(batch.commit());
-      }
-    },
+    undo: () =>
+      inBatches([
+        ...(tripRef ? [((b) => b.delete(tripRef)) as Op] : []),
+        ...targets.map((item): Op => (b) => b.update(itemRef(item.id), restorePatch(item))),
+      ]),
   };
 }
 
@@ -562,7 +566,7 @@ export function chooseRef(itemId: string, refId: string | null): void {
   fire(updateDoc(itemRef(itemId), chooseRefPatch(refId, Date.now(), uid)));
 }
 
-function refsPatch(refs: ProductRef[], extra: Record<string, unknown> = {}): Record<string, unknown> {
+export function refsPatch(refs: ProductRef[], extra: Record<string, unknown> = {}): Record<string, unknown> {
   return { refs, ...extra, updatedAt: Date.now(), updatedBy: uid };
 }
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { choiceRows, formatSince } from '../../shared/categories.ts';
 import { preferredRef } from '../../shared/product-refs.ts';
 import { Layout, NotFound } from '../components.tsx';
-import { chooseFromCategory, createArticleInCategory, setChecked, useData } from '../data.ts';
+import { chooseFromCategory, createArticleInCategory, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
 import { pluriel } from '../format.ts';
 import { Icon } from '../icons.tsx';
@@ -15,7 +15,6 @@ export function CategoryPicker({ categoryId, shopId }: { categoryId: string; sho
   const [selected, setSelected] = useState<string[]>([]);
   const [other, setOther] = useState('');
   if (!category) return <NotFound />;
-  const cat = category;
   const back = shopId ? `/magasin/${shopId}` : '/';
   const rows = choiceRows(items, categoryId);
   const chosen = selected.filter((id) => rows.some((r) => r.id === id));
@@ -41,12 +40,6 @@ export function CategoryPicker({ categoryId, shopId }: { categoryId: string; sho
     if (count === 0) return;
     const { undo } = chooseFromCategory(categoryId, chosen, shopId, pending === '' ? [] : [pending]);
     showToast(`${count} ${pluriel(count, 'article choisi', 'articles choisis')}`, { label: 'Annuler', run: undo });
-    goBack(back);
-  }
-
-  function tickWithoutChoosing() {
-    if (!shopId) return;
-    setChecked(cat.id, true, shopId);
     goBack(back);
   }
 
@@ -114,14 +107,9 @@ export function CategoryPicker({ categoryId, shopId }: { categoryId: string; sho
       <div className="sticky-actions">
         {count === 0 && rows.length > 0 ? <p className="hint">Choisis au moins un article.</p> : null}
         {shopId ? (
-          <>
-            <button type="button" className="button button-primary button-block" disabled={count === 0} onClick={confirm}>
-              J’ai pris ces articles ({count})
-            </button>
-            <button type="button" className="button button-block" onClick={tickWithoutChoosing}>
-              Cocher sans choisir
-            </button>
-          </>
+          <button type="button" className="button button-primary button-block" disabled={count === 0} onClick={confirm}>
+            J’ai pris ces articles ({count})
+          </button>
         ) : (
           <button type="button" className="button button-primary button-block" disabled={count === 0} onClick={confirm}>
             Ajouter à la liste ({count})

@@ -192,3 +192,20 @@ export interface Photo {
 }
 
 export type ItemFields = Pick<Item, 'name' | 'brand' | 'quantity' | 'note' | 'aisleByShop' | 'shopIds' | 'urgent' | 'dueDate' | 'forWhom'>;
+
+/** One article of a « Sortie de courses », snapshotted at finish time; refId/barcode can be set later by a scan. */
+export interface TripLine {
+  itemId: string;
+  name: string;
+  refId: string | null;
+  barcode: string;
+}
+
+/** households/{hid}/trips/{id} (docs/adr/0011). `date`: client epoch ms of « Terminer les courses ». */
+export interface Trip {
+  id: string;
+  date: number;
+  shopId: string | null;
+  finishedBy: string;
+  lines: TripLine[];
+}

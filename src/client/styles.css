@@ -879,6 +879,15 @@ h2.section-title {
   margin: 24px 0 8px;
 }
 
+/* A section-title heading with a button beside it. */
+.heading-row.heading-row-section {
+  margin-top: 24px;
+}
+
+.heading-row.heading-row-section h2.section-title {
+  margin: 0;
+}
+
 /* "Je suis à…": one button per shop. */
 .shop-grid {
   display: grid;
