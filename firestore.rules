@@ -138,6 +138,15 @@ service cloud.firestore {
           : d.createdBy == resource.data.createdBy && d.createdAt == resource.data.createdAt);
     }
 
+    // Shopping history (docs/adr/0011): one document per « Terminer les courses ». The code checks the content of the lines.
+    function validTrip(d) {
+      return d.keys().hasOnly(['date', 'shopId', 'finishedBy', 'lines'])
+        && d.date is int
+        && (d.shopId == null || (d.shopId is string && d.shopId.size() <= 128))
+        && d.finishedBy is string && d.finishedBy.size() <= 128
+        && d.lines is list && d.lines.size() <= 200;
+    }
+
     // Personal tasks (ADR 0007): only their owner reads or writes them.
     match /users/{uid}/tasks/{id} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -148,10 +157,15 @@ service cloud.firestore {
     // Every new household collection must be explicitly allowed here.
     match /households/{hid}/{coll}/{id} {
       // 'aisles' is legacy, read-only for older apps; remove once both phones run the per-shop version.
-      allow read: if isMember(hid) && coll in ['items', 'photos', 'shops', 'aisles', 'tasks'];
+      allow read: if isMember(hid) && coll in ['items', 'photos', 'shops', 'aisles', 'tasks', 'trips'];
 
-      allow write: if isMemberAfter(hid) && coll in ['items', 'photos', 'shops', 'aisles', 'tasks']
+      allow write: if isMemberAfter(hid) && coll in ['items', 'photos', 'shops', 'aisles', 'tasks', 'trips']
         && (coll != 'tasks' || request.method == 'delete' || validTask(request.resource.data))
+        && (coll != 'trips' || request.method == 'delete'
+          || (validTrip(request.resource.data)
+            && (request.method == 'create'
+              ? request.resource.data.finishedBy == request.auth.uid
+              : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lines']))))
         // Legacy household-wide rayons: older apps still read them; only the cleanup deletes them.
         && (coll != 'aisles' || request.method == 'delete')
         && (coll != 'shops' || request.method == 'delete'

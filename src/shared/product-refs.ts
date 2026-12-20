@@ -32,6 +32,14 @@ export function appendPurchase(refs: ProductRef[], refId: string, p: RefPurchase
   return refs.map((r) => (r.id === refId ? { ...r, purchases: [...r.purchases, p].slice(-MAX_PURCHASES) } : r));
 }
 
+/** Inserts a purchase in date order (oldest first), keeping the newest MAX_PURCHASES. Older than all kept: dropped. Unknown id: unchanged. */
+export function insertPurchase(refs: ProductRef[], refId: string, p: RefPurchase): ProductRef[] {
+  const r = refs.find((x) => x.id === refId);
+  if (!r) return refs;
+  const kept = [...r.purchases, p].sort((x, y) => x.at - y.at).slice(-MAX_PURCHASES);
+  return kept.includes(p) ? refs.map((x) => (x === r ? { ...r, purchases: kept } : x)) : refs;
+}
+
 export function removePurchase(refs: ProductRef[], refId: string, at: number): ProductRef[] {
   return refs.map((r) => (r.id === refId ? { ...r, purchases: r.purchases.filter((p) => p.at !== at) } : r));
 }

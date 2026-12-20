@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRef, appendPurchase, barcodeError, normalizeBarcode, preferredRef, refShopIds, refsForChoice, removePurchase, removeRef, updateRef } from './product-refs.ts';
+import { addRef, appendPurchase, barcodeError, insertPurchase, normalizeBarcode, preferredRef, refShopIds, refsForChoice, removePurchase, removeRef, updateRef } from './product-refs.ts';
 import { makeRef } from './test-helpers.ts';
 
 describe('barcode', () => {
@@ -23,6 +23,21 @@ describe('purchases', () => {
   it('lists distinct shops, newest first, without nulls', () => {
     const r = makeRef('A', { purchases: [{ at: 1, shopId: 's1' }, { at: 2, shopId: null }, { at: 3, shopId: 's2' }, { at: 4, shopId: 's1' }] });
     expect(refShopIds(r)).toEqual(['s1', 's2']);
+  });
+});
+
+describe('insertPurchase', () => {
+  const purchases = (...ats: number[]) => ats.map((at) => ({ at, shopId: null }));
+  it('inserts in date order and drops the oldest past 12', () => {
+    const refs = [makeRef('A', { id: 'a', purchases: purchases(10, 30) })];
+    expect(insertPurchase(refs, 'a', { at: 20, shopId: 's1' })[0]!.purchases.map((p) => p.at)).toEqual([10, 20, 30]);
+    const full = [makeRef('A', { id: 'a', purchases: purchases(...Array.from({ length: 12 }, (_, i) => 10 + i)) })];
+    expect(insertPurchase(full, 'a', { at: 50, shopId: null })[0]!.purchases.map((p) => p.at)).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 50]);
+  });
+  it('leaves refs unchanged when too old or unknown', () => {
+    const full = [makeRef('A', { id: 'a', purchases: purchases(...Array.from({ length: 12 }, (_, i) => 10 + i)) })];
+    expect(insertPurchase(full, 'a', { at: 1, shopId: null })).toBe(full);
+    expect(insertPurchase(full, 'zz', { at: 99, shopId: null })).toBe(full);
   });
 });
 

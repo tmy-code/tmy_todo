@@ -66,7 +66,12 @@ export function Home() {
         </>
       ) : null}
 
-      <h2 className="section-title">Liste ({onList.length})</h2>
+      <div className="heading-row heading-row-section">
+        <h2 className="section-title">Liste ({onList.length})</h2>
+        <a className="button button-small" href="#/historique">
+          Historique
+        </a>
+      </div>
       {onList.length === 0 ? (
         <p className="empty">Ta liste est vide. Ajoute un article juste en dessous.</p>
       ) : (
