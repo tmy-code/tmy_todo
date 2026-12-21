@@ -436,24 +436,9 @@ section {
   font-size: 0.9rem;
 }
 
-.topbar .button-small {
-  background: transparent;
-  color: var(--text);
-  border-color: var(--border);
-}
-
-.topbar .topbar-add {
-  min-height: 48px;
-  flex: none;
-}
-
 @media (max-width: 600px) {
   .topbar-end {
     min-width: 0;
-  }
-
-  .topbar .topbar-add {
-    padding-inline: 8px;
   }
 
   .sync {
@@ -1615,7 +1600,6 @@ body:has(.quick-add) .toast-host {
 
 /* While typing in the quick-add field the menu bar steps aside, so the field is the lowest thing above the keyboard. */
 @media (max-width: 999px) {
-  body.quick-add-focused .topbar-add,
   body.quick-add-focused .tabbar {
     display: none;
   }

@@ -49,7 +49,7 @@ export function Layout({
   back?: string;
   /** Sits right next to the page's name, for acting on what it names. */
   titleAction?: ReactNode;
-  /** A screen with typed input: no « Tâche » button in the top bar. On a phone the menu steps aside while a field is being typed in. */
+  /** A screen with typed input: on a phone the menu steps aside while a field is being typed in. */
   entry?: boolean;
   /** The quick-add panel: always at the bottom of the screen, just above the menu, however short the page. */
   bottom?: ReactNode;
@@ -72,11 +72,6 @@ export function Layout({
         </div>
         <TabBar entry={entry} />
         <div className="topbar-side topbar-end">
-          {!entry ? (
-            <GuardedLink className="button button-small topbar-add" to="/tache/nouvelle" aria-label="Nouvelle tâche">
-              <Icon name="plus" /><span>Tâche</span>
-            </GuardedLink>
-          ) : null}
           <SyncBadge />
         </div>
       </header>
