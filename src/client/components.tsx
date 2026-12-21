@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { forWhomLabel } from '../shared/for-whom.ts';
 import { dueLabel, todayKey } from '../shared/priority.ts';
-import type { Item, ItemKind, Shop } from '../shared/types.ts';
+import type { Item, ItemKind } from '../shared/types.ts';
 import { dismissWriteError, useData, writeContext } from './data.ts';
 import { confirmAction, dismissToast, useFeedback } from './feedback.ts';
 import { formatCount } from './format.ts';
@@ -284,21 +284,6 @@ export function CategoryChip() {
       <span className="chip chip-neutral">
         <Icon name="list" /> Catégorie
       </span>
-    </span>
-  );
-}
-
-/** The shops an item can be bought in, as small chips. Nothing when it has no shop chosen. */
-export function ShopChips({ shopIds, shops }: { shopIds: string[]; shops: Shop[] }) {
-  const names = shopIds.map((id) => shops.find((s) => s.id === id)?.name).filter((n): n is string => Boolean(n));
-  if (names.length === 0) return null;
-  return (
-    <span className="chip-row">
-      {names.map((name) => (
-        <span key={name} className="chip chip-shop">
-          {name}
-        </span>
-      ))}
     </span>
   );
 }

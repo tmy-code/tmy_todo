@@ -219,8 +219,11 @@ async function main() {
       let field;
       if (target.startsWith('#')) field = find(nodes, target)[0];
       else {
-        const lab = find(nodes, target).filter((n) => !isControl(n))[0];
+        const hits = find(nodes, target);
+        const lab = hits.filter((n) => !isControl(n))[0];
         field = lab && nodes.filter((c) => c.cls === 'EditText' && c.y1 >= lab.y1 && c.y1 - lab.y2 < 160).sort((a, b) => a.y1 - b.y1)[0];
+        // A field with no visible label carries its name itself (the quick-add one).
+        field ??= hits.find((n) => n.cls === 'EditText');
       }
       if (!field) fail(1, `No field under "${target}".`);
       tapAt(field.cx, field.cy);

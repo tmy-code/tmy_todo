@@ -1145,19 +1145,14 @@ h2.section-title {
   margin: 0;
 }
 
-.quick-add-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.quick-add-label svg {
-  width: 20px;
-  height: 20px;
-}
-
 .quick-add input {
   background: var(--bg);
+}
+
+/* The article field has no label above it: its placeholder says what it is for, so it must read well. */
+.quick-add > input::placeholder {
+  color: var(--text-2);
+  opacity: 1;
 }
 
 /* Natural-language task input: the understood words are marked on a copy of the text drawn behind the field, which is

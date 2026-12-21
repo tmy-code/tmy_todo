@@ -5,7 +5,6 @@ import { availableIn } from '../../shared/shop-view.ts';
 import type { Item } from '../../shared/types.ts';
 import { addToList, createItemOnList, deleteItem, undoAddToList } from '../data.ts';
 import { CategoryChip, ItemThumb } from '../components.tsx';
-import { Icon } from '../icons.tsx';
 import { showToast } from '../feedback.ts';
 import { navigate } from '../router.ts';
 
@@ -127,23 +126,19 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
           ) : null}
         </ul>
       ) : null}
-      <label className="field">
-        <span className="field-label quick-add-label">
-          <Icon name="plus" /> Ajouter un article
-        </span>
-        <input
-          ref={input}
-          type="text"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onFocus={() => document.body.classList.add('quick-add-focused')}
-          onBlur={() => document.body.classList.remove('quick-add-focused')}
-          enterKeyHint="done"
-          autoComplete="off"
-          autoCapitalize="sentences"
-          placeholder="Lait, pain, œufs…"
-        />
-      </label>
+      <input
+        ref={input}
+        type="text"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onFocus={() => document.body.classList.add('quick-add-focused')}
+        onBlur={() => document.body.classList.remove('quick-add-focused')}
+        enterKeyHint="done"
+        autoComplete="off"
+        autoCapitalize="sentences"
+        aria-label="Ajouter un article"
+        placeholder="Ajouter un article"
+      />
       {children ? <div className="quick-add-extra">{children}</div> : null}
     </form>
   );

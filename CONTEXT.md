@@ -46,7 +46,7 @@ The app is in French; code uses the English names on the right. Use the French w
 | Pour qui | `forWhom` | Who an article is for: « Moi », the other member, or a person without an account (`otherNames`). Null means « Tout le monde » (no chip). Kept on the article for next time. |
 | Autres personnes | `household.otherNames` | People of the household without an account (a child…), added in Réglages, who can be chosen in « Pour qui ». |
 | Terminer les courses | `finishShopping` | Takes the articles ticked in this shop off the list. |
-| Je suis à… | shop picker | The home screen's buttons: one per physical shop. Online shops get their own section below, « À commander en ligne ». |
+| Je suis à… | shop picker | The home screen's buttons: one per physical shop with articles on the list (a shop with none is left out). Online shops get their own section below, « À commander en ligne ». |
 | Ajout rapide | quick add (`QuickAdd`) | The field at the bottom of the home screen. |
 | Ajouter une tâche | `TaskQuickAdd`, `parseTask` | The field at the bottom of Tâches. It reads natural French (« demain 9h », « pendant 45 min », « avant vendredi », `@lieu`, `#perso`, `!moi`) into the task's fields; recognized words are highlighted and shown as chips that can be dismissed. |
 | Magasin non choisi | no shop (`shopIds` empty) | An article with no shop appears in every shop, under this heading. |
