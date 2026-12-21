@@ -53,7 +53,7 @@ export function Home() {
   }
 
   return (
-    <Layout title="Courses">
+    <Layout title="Courses" bottom={<QuickAdd items={items} />}>
       {shopsOfKind(shops, 'store').length === 0 ? (
         <p className="muted">Aucun magasin pour le moment. Ajoute-en un dans Réglages &gt; Magasins.</p>
       ) : null}
@@ -77,7 +77,7 @@ export function Home() {
         </a>
       </div>
       {onList.length === 0 ? (
-        <p className="empty">Ta liste est vide. Ajoute un article juste en dessous.</p>
+        <p className="empty">Ta liste est vide. Ajoute un article en bas de l’écran.</p>
       ) : (
         <ul className="list">
           {rows.map((item) => (
@@ -109,7 +109,6 @@ export function Home() {
           Retirer {checked.length === 1 ? 'l’article acheté' : `les ${checked.length} articles achetés`}
         </button>
       ) : null}
-      <QuickAdd items={items} />
     </Layout>
   );
 }

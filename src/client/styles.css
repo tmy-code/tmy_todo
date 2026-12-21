@@ -1127,13 +1127,32 @@ h2.section-title {
   color: var(--text-2);
 }
 
+/* A page with a quick-add bar fills the screen, so the bar sits right above the menu even when the list is short. */
+#root:has(.quick-add) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+#root:has(.quick-add) main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+}
+
+#root:has(.quick-add) .page-body {
+  flex: 1;
+  padding-bottom: 16px;
+}
+
 /* The quick-add bar: sticky at the bottom of the list, above the tab bar. A raised panel of its own, so it reads
    apart from the list it scrolls over. */
 .quick-add {
   position: sticky;
   bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   z-index: 4;
-  margin-top: 16px;
   padding: 12px;
   background: var(--elevated);
   border: 1px solid var(--text-2);
@@ -1598,6 +1617,10 @@ body:has(.quick-add) .toast-host {
 
   body.quick-add-focused .quick-add {
     bottom: 0;
+  }
+
+  body.quick-add-focused #root:has(.quick-add) main {
+    padding-bottom: 0;
   }
 
   /* While typing, only the field and its suggestions stay above the keyboard. */

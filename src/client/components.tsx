@@ -42,6 +42,7 @@ export function Layout({
   back,
   titleAction,
   entry,
+  bottom,
   children,
 }: {
   title: string;
@@ -50,6 +51,8 @@ export function Layout({
   titleAction?: ReactNode;
   /** A screen with typed input: no « Tâche » button in the top bar. On a phone the menu steps aside while a field is being typed in. */
   entry?: boolean;
+  /** The quick-add panel: always at the bottom of the screen, just above the menu, however short the page. */
+  bottom?: ReactNode;
   children: ReactNode;
 }) {
   // "_todo" sits at the left of every top bar and leads home; the page's own name is its heading below. Home screens (no back
@@ -79,15 +82,18 @@ export function Layout({
       </header>
       <WriteErrorBanner />
       <main>
-        {titleAction ? (
-          <div className="page-title-row">
-            <h1 className="page-title">{title}</h1>
-            {titleAction}
-          </div>
-        ) : (
-          <h1 className={back !== undefined ? 'page-title' : 'visually-hidden'}>{title}</h1>
-        )}
-        {children}
+        <div className="page-body">
+          {titleAction ? (
+            <div className="page-title-row">
+              <h1 className="page-title">{title}</h1>
+              {titleAction}
+            </div>
+          ) : (
+            <h1 className={back !== undefined ? 'page-title' : 'visually-hidden'}>{title}</h1>
+          )}
+          {children}
+        </div>
+        {bottom}
       </main>
       <FeedbackHosts />
     </>
