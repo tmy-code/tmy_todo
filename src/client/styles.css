@@ -436,24 +436,9 @@ section {
   font-size: 0.9rem;
 }
 
-.topbar .button-small {
-  background: transparent;
-  color: var(--text);
-  border-color: var(--border);
-}
-
-.topbar .topbar-add {
-  min-height: 48px;
-  flex: none;
-}
-
 @media (max-width: 600px) {
   .topbar-end {
     min-width: 0;
-  }
-
-  .topbar .topbar-add {
-    padding-inline: 8px;
   }
 
   .sync {
@@ -1168,10 +1153,15 @@ h2.section-title {
   background: var(--bg);
 }
 
-/* The article field has no label above it: its placeholder says what it is for, so it must read well. */
-.quick-add > input::placeholder {
+/* These fields have no label above them: their placeholder says what they are for, so it must read well. */
+.quick-add input::placeholder {
   color: var(--text-2);
   opacity: 1;
+}
+
+/* One line at rest: the writing tips only show while typing. */
+.quick-add:not(:focus-within) .field-hint {
+  display: none;
 }
 
 /* Natural-language task input: the understood words are marked on a copy of the text drawn behind the field, which is
@@ -1610,7 +1600,6 @@ body:has(.quick-add) .toast-host {
 
 /* While typing in the quick-add field the menu bar steps aside, so the field is the lowest thing above the keyboard. */
 @media (max-width: 999px) {
-  body.quick-add-focused .topbar-add,
   body.quick-add-focused .tabbar {
     display: none;
   }

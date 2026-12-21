@@ -115,7 +115,7 @@ export function Tasks({ draft, onDraftChange }: { draft: string; onDraftChange: 
       {available && key && !matches.length ? <p className="empty">Aucune tâche à faire ne correspond à ta recherche.</p> : null}
       {available && !key && sections.length === 0 ? (
         <p className="empty">{tasksError
-          ? 'Aucune tâche perso. Touche « + Tâche », puis « Pour moi seul » pour en ajouter une.'
+          ? 'Aucune tâche perso.'
           : 'Aucune tâche. Ajoute-en une en bas de l’écran.'}</p>
       ) : null}
       {available && sections.map(({ key, title, rows }) => key === 'done' ? (
