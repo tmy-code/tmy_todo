@@ -128,6 +128,7 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
       ) : null}
       <input
         ref={input}
+        id="item-quick-add"
         type="text"
         value={text}
         onChange={(e) => setText(e.target.value)}

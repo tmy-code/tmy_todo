@@ -7,6 +7,7 @@
 //   tap <text|#id> [--nth N]   tap an element by its text or accessibility name (accents and case ignored), or HTML id
 //   toggle <row text>          tap the round checkbox on the row that shows this text
 //   fill <label|#id> <text>    replace the text of the field under this label (ASCII text only: adb cannot type accents)
+//                              the quick-add fields have no label: use #item-quick-add and #task-quick-add
 //   type <text>                type into the focused field (ASCII only)
 //   key <back|enter|tab|esc|del>
 //   wait <text> [--gone] [--timeout S]   wait until the text appears (or disappears); default 10 s
@@ -219,11 +220,8 @@ async function main() {
       let field;
       if (target.startsWith('#')) field = find(nodes, target)[0];
       else {
-        const hits = find(nodes, target);
-        const lab = hits.filter((n) => !isControl(n))[0];
+        const lab = find(nodes, target).filter((n) => !isControl(n))[0];
         field = lab && nodes.filter((c) => c.cls === 'EditText' && c.y1 >= lab.y1 && c.y1 - lab.y2 < 160).sort((a, b) => a.y1 - b.y1)[0];
-        // A field with no visible label carries its name itself (the quick-add one).
-        field ??= hits.find((n) => n.cls === 'EditText');
       }
       if (!field) fail(1, `No field under "${target}".`);
       tapAt(field.cx, field.cy);

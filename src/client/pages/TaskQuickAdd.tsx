@@ -102,7 +102,6 @@ export function TaskQuickAdd({ disabled, today, text, setText }: { disabled: boo
       ) : null}
       <p className="visually-hidden" aria-live="polite">{understood.length ? `Compris : ${understood.map((c) => c.label).join(', ')}` : ''}</p>
       <div className="field">
-        <label className="field-label" htmlFor="task-quick-add">Ajouter une tâche</label>
         <div className="quick-add-row">
           <span className="parsed-field">
             <span ref={mirror} className="parsed-mirror" aria-hidden="true">{marked(text, parsed)}</span>
@@ -126,7 +125,8 @@ export function TaskQuickAdd({ disabled, today, text, setText }: { disabled: boo
               maxLength={200}
               autoComplete="off"
               autoCapitalize="sentences"
-              placeholder="Dentiste lundi 14h @cabinet"
+              aria-label="Ajouter une tâche"
+              placeholder="Ajouter une tâche"
             />
           </span>
           <button
