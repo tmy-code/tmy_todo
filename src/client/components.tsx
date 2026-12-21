@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { forWhomLabel } from '../shared/for-whom.ts';
 import { dueLabel, todayKey } from '../shared/priority.ts';
-import type { Item, ItemKind, Shop } from '../shared/types.ts';
+import type { Item, ItemKind } from '../shared/types.ts';
 import { dismissWriteError, useData, writeContext } from './data.ts';
 import { confirmAction, dismissToast, useFeedback } from './feedback.ts';
 import { formatCount } from './format.ts';
@@ -42,6 +42,7 @@ export function Layout({
   back,
   titleAction,
   entry,
+  bottom,
   children,
 }: {
   title: string;
@@ -50,6 +51,8 @@ export function Layout({
   titleAction?: ReactNode;
   /** A screen with typed input: no « Tâche » button in the top bar. On a phone the menu steps aside while a field is being typed in. */
   entry?: boolean;
+  /** The quick-add panel: always at the bottom of the screen, just above the menu, however short the page. */
+  bottom?: ReactNode;
   children: ReactNode;
 }) {
   // "_todo" sits at the left of every top bar and leads home; the page's own name is its heading below. Home screens (no back
@@ -79,15 +82,18 @@ export function Layout({
       </header>
       <WriteErrorBanner />
       <main>
-        {titleAction ? (
-          <div className="page-title-row">
-            <h1 className="page-title">{title}</h1>
-            {titleAction}
-          </div>
-        ) : (
-          <h1 className={back !== undefined ? 'page-title' : 'visually-hidden'}>{title}</h1>
-        )}
-        {children}
+        <div className="page-body">
+          {titleAction ? (
+            <div className="page-title-row">
+              <h1 className="page-title">{title}</h1>
+              {titleAction}
+            </div>
+          ) : (
+            <h1 className={back !== undefined ? 'page-title' : 'visually-hidden'}>{title}</h1>
+          )}
+          {children}
+        </div>
+        {bottom}
       </main>
       <FeedbackHosts />
     </>
@@ -284,21 +290,6 @@ export function CategoryChip() {
       <span className="chip chip-neutral">
         <Icon name="list" /> Catégorie
       </span>
-    </span>
-  );
-}
-
-/** The shops an item can be bought in, as small chips. Nothing when it has no shop chosen. */
-export function ShopChips({ shopIds, shops }: { shopIds: string[]; shops: Shop[] }) {
-  const names = shopIds.map((id) => shops.find((s) => s.id === id)?.name).filter((n): n is string => Boolean(n));
-  if (names.length === 0) return null;
-  return (
-    <span className="chip-row">
-      {names.map((name) => (
-        <span key={name} className="chip chip-shop">
-          {name}
-        </span>
-      ))}
     </span>
   );
 }

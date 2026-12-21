@@ -76,6 +76,11 @@ export function remainingByShop(items: Item[], shops: Shop[]): Record<string, nu
   return out;
 }
 
+/** The shops worth opening: something left to buy there, or articles ticked there whose shopping is not finished yet. */
+export function shopsWithItems(items: Item[], shops: Shop[]): Shop[] {
+  return shops.filter((shop) => items.some((i) => i.onList && (i.checked ? i.checkedShopId === shop.id : availableIn(i, shop.id))));
+}
+
 /** The home list: items on the list, unchecked first by priority then name, checked ones in tick order. */
 export function homeRows(items: Item[]): Item[] {
   return sortRows(items.filter((i) => i.onList));

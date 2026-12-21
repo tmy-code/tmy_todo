@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableIn, homeRows, remainingByShop, shopSections } from './shop-view.ts';
+import { availableIn, homeRows, remainingByShop, shopSections, shopsWithItems } from './shop-view.ts';
 import { makeItem, makeShop } from './test-helpers.ts';
 
 const aisles = [
@@ -119,6 +119,22 @@ describe('remainingByShop', () => {
       makeItem('d', { onList: false, shopIds: ['s1'] }),
     ];
     expect(remainingByShop(items, [makeShop('s1'), makeShop('s2')])).toEqual({ s1: 2, s2: 1 });
+  });
+});
+
+describe('shopsWithItems', () => {
+  const ids = (items: Parameters<typeof shopsWithItems>[0]) => shopsWithItems(items, [makeShop('s1'), makeShop('s2')]).map((s) => s.id);
+
+  it('leaves out the shops with nothing on the list', () => {
+    expect(ids([makeItem('a', { onList: true, shopIds: ['s1'] }), makeItem('b', { onList: false, shopIds: ['s2'] })])).toEqual(['s1']);
+  });
+
+  it('keeps every shop for an article with no shop', () => {
+    expect(ids([makeItem('a', { onList: true, shopIds: [] })])).toEqual(['s1', 's2']);
+  });
+
+  it('keeps the shop where everything is ticked until the shopping is finished', () => {
+    expect(ids([makeItem('a', { onList: true, shopIds: [], checked: true, checkedShopId: 's2' })])).toEqual(['s2']);
   });
 });
 

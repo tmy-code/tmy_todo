@@ -105,11 +105,22 @@ export function ShopView({ shopId }: { shopId: string }) {
   }
 
   return (
-    <Layout title={shop.name} back="/">
+    <Layout
+      title={shop.name}
+      back="/"
+      bottom={
+        <QuickAdd items={items} shopId={shopId}>
+          {checkedHere === 0 ? <p className="hint">Coche les articles achetés</p> : null}
+          <button type="button" className="button button-primary button-block" disabled={checkedHere === 0} onClick={finish}>
+            Terminer les courses ({checkedHere})
+          </button>
+        </QuickAdd>
+      }
+    >
       <p className="muted">{remaining === 0 ? 'Plus rien à acheter' : `${remaining} ${pluriel(remaining, 'restant', 'restants')}`}</p>
       {sections.length === 0 ? (
         <div className="empty">
-          <p>Rien à acheter ici. Ajoute un article juste en dessous.</p>
+          <p>Rien à acheter ici. Ajoute un article en bas de l’écran.</p>
         </div>
       ) : (
         sections.map((section) => (
@@ -148,12 +159,6 @@ export function ShopView({ shopId }: { shopId: string }) {
           </section>
         ))
       )}
-      <QuickAdd items={items} shopId={shopId}>
-        {checkedHere === 0 ? <p className="hint">Coche les articles achetés</p> : null}
-        <button type="button" className="button button-primary button-block" disabled={checkedHere === 0} onClick={finish}>
-          Terminer les courses ({checkedHere})
-        </button>
-      </QuickAdd>
     </Layout>
   );
 }

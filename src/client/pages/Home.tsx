@@ -1,7 +1,7 @@
 import { itemHref, subLine } from '../../shared/categories.ts';
-import { homeRows, remainingByShop } from '../../shared/shop-view.ts';
+import { homeRows, remainingByShop, shopsWithItems } from '../../shared/shop-view.ts';
 import type { Item, Shop } from '../../shared/types.ts';
-import { CategoryChip, ForWhomChip, ItemThumb, Layout, PriorityChips, ShopChips } from '../components.tsx';
+import { CategoryChip, ForWhomChip, ItemThumb, Layout, PriorityChips } from '../components.tsx';
 import { finishShopping, removeFromList, restoreItem, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
 import { formatCount, pluriel } from '../format.ts';
@@ -22,7 +22,7 @@ function ShopGrid({ shops, left }: { shops: Shop[]; left: Record<string, number>
         <li key={shop.id}>
           <button type="button" className="button button-block shop-button" onClick={() => navigate(`/magasin/${shop.id}`)}>
             <span title={shop.name}>{shop.name}</span>
-            <span className="shop-count">{formatCount(left[shop.id] ?? 0, 'article', 'articles')}</span>
+            <span className="shop-count">{left[shop.id] ? formatCount(left[shop.id]!, 'article', 'articles') : 'Tout est coché'}</span>
           </button>
         </li>
       ))}
@@ -43,8 +43,9 @@ export function Home() {
   const onList = items.filter((i) => i.onList);
   const checked = onList.filter((i) => i.checked);
   const names = household?.memberNames ?? {};
-  const stores = shopsOfKind(shops, 'store');
-  const online = shopsOfKind(shops, 'online');
+  const withItems = shopsWithItems(items, shops);
+  const stores = shopsOfKind(withItems, 'store');
+  const online = shopsOfKind(withItems, 'online');
 
   function clearBought() {
     const { count, undo } = finishShopping(null);
@@ -52,13 +53,16 @@ export function Home() {
   }
 
   return (
-    <Layout title="Courses">
-      <h2 className="section-title">Je suis à…</h2>
-      {stores.length === 0 ? (
+    <Layout title="Courses" bottom={<QuickAdd items={items} />}>
+      {shopsOfKind(shops, 'store').length === 0 ? (
         <p className="muted">Aucun magasin pour le moment. Ajoute-en un dans Réglages &gt; Magasins.</p>
-      ) : (
-        <ShopGrid shops={stores} left={left} />
-      )}
+      ) : null}
+      {stores.length > 0 ? (
+        <>
+          <h2 className="section-title">Je suis à…</h2>
+          <ShopGrid shops={stores} left={left} />
+        </>
+      ) : null}
       {online.length > 0 ? (
         <>
           <h2 className="section-title">À commander en ligne</h2>
@@ -73,7 +77,7 @@ export function Home() {
         </a>
       </div>
       {onList.length === 0 ? (
-        <p className="empty">Ta liste est vide. Ajoute un article juste en dessous.</p>
+        <p className="empty">Ta liste est vide. Ajoute un article en bas de l’écran.</p>
       ) : (
         <ul className="list">
           {rows.map((item) => (
@@ -86,7 +90,6 @@ export function Home() {
                   {item.kind === 'category' ? <CategoryChip /> : null}
                   <ForWhomChip forWhom={item.forWhom} />
                   <PriorityChips item={item} />
-                  <ShopChips shopIds={item.shopIds} shops={shops} />
                   {item.checked ? (
                     <span className="chip chip-by">
                       <Icon name="check" /> acheté{item.checkedBy ? ` par ${names[item.checkedBy] ?? 'quelqu’un'}` : ''}
@@ -106,7 +109,6 @@ export function Home() {
           Retirer {checked.length === 1 ? 'l’article acheté' : `les ${checked.length} articles achetés`}
         </button>
       ) : null}
-      <QuickAdd items={items} />
     </Layout>
   );
 }

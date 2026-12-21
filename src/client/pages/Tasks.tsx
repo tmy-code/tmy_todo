@@ -102,7 +102,7 @@ export function Tasks({ draft, onDraftChange }: { draft: string; onDraftChange: 
   const sections = taskSections([...matches, ...tasks.filter((task) => task.done)], today);
   const canClear = canClearDone(data);
   return (
-    <Layout title="Tâches">
+    <Layout title="Tâches" bottom={<TaskQuickAdd disabled={!!tasksError} today={today} text={draft} setText={onDraftChange} />}>
       {tasksError ? <p className="banner banner-error" role="alert">{tasksError}</p> : null}
       {personalTasksError && personalTasksError !== tasksError ? <p className="banner banner-error" role="alert">{personalTasksError}</p> : null}
       {available ? <CalendarBanner /> : null}
@@ -116,7 +116,7 @@ export function Tasks({ draft, onDraftChange }: { draft: string; onDraftChange: 
       {available && !key && sections.length === 0 ? (
         <p className="empty">{tasksError
           ? 'Aucune tâche perso. Touche « + Tâche », puis « Pour moi seul » pour en ajouter une.'
-          : 'Aucune tâche. Ajoute-en une juste en dessous.'}</p>
+          : 'Aucune tâche. Ajoute-en une en bas de l’écran.'}</p>
       ) : null}
       {available && sections.map(({ key, title, rows }) => key === 'done' ? (
         <details key={key} className="done-tasks">
@@ -133,7 +133,6 @@ export function Tasks({ draft, onDraftChange }: { draft: string; onDraftChange: 
           <TaskRows rows={rows} today={today} />
         </section>
       ))}
-      <TaskQuickAdd disabled={!!tasksError} today={today} text={draft} setText={onDraftChange} />
     </Layout>
   );
 }
