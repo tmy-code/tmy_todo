@@ -7,6 +7,7 @@ import { stopData } from './data.ts';
 import { auth, db } from './firebase.ts';
 import { HOUSEHOLD_KEY } from './household.ts';
 import { googleIdToken, isAndroidApp, signOutNative } from './native.ts';
+import { unregisterPush } from './push.ts';
 
 export interface AuthState {
   status: 'loading' | 'signedOut' | 'signedIn';
@@ -54,6 +55,8 @@ export async function signIn(): Promise<void> {
 export async function signOut(): Promise<void> {
   stopCalendarSync();
   forgetCalendarLocally();
+  // Needs the database and the household, so before both are stopped.
+  await unregisterPush();
   stopData();
   try {
     await terminate(db);

@@ -3,7 +3,9 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
+import { FirebaseMessaging } from '@capacitor-firebase/messaging';
 import { BarcodeFormat, BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
+import { notificationRoute } from '../shared/notification-route.ts';
 import { cancelConfirm } from './feedback.ts';
 import { navigate } from './router.ts';
 
@@ -34,11 +36,24 @@ export async function leaveAllowed(): Promise<boolean> {
   return leaveGuard ? leaveGuard() : true;
 }
 
+const LAST_NOTIFICATION = 'tmy_todo.lastNotification';
+
+async function openNotification({ id, data }: { id?: string; data?: unknown }) {
+  // Android can replay the tap's intent when it recreates the activity.
+  if (id) {
+    if (localStorage.getItem(LAST_NOTIFICATION) === id) return;
+    localStorage.setItem(LAST_NOTIFICATION, id);
+  }
+  const route = notificationRoute(data);
+  if (route && (await leaveAllowed())) navigate(route);
+}
+
 /** Android's back button goes back one screen, and leaves the app from the home screen. */
 export function initAndroidApp(): void {
   if (!isAndroidApp) return;
   void App.addListener('appUrlOpen', ({ url }) => openShortcut(url));
   void App.getLaunchUrl().then((launch) => openShortcut(launch?.url));
+  void FirebaseMessaging.addListener('notificationActionPerformed', ({ notification }) => void openNotification(notification)).catch(() => undefined);
   void StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined);
   void StatusBar.setBackgroundColor({ color: '#000000' }).catch(() => undefined);
   void App.addListener('backButton', () => {

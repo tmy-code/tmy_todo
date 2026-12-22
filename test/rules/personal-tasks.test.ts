@@ -84,3 +84,24 @@ it('allows only the owner to set or clear a valid agenda and supports legacy wri
   }
   await assertSucceeds(setDoc(user, { householdId: 'h1' }));
 });
+
+it('accepts notification switches and tokens, private to their owner, and keeps them through older writes', async () => {
+  const user = doc(env.authenticatedContext('alice').firestore(), 'users/alice');
+  const notify = { tasks: false, shopping: true };
+  const pushTokens = Array.from({ length: 10 }, (_, n) => `token-${n}`);
+  await assertSucceeds(updateDoc(user, { notify, pushTokens }));
+  await assertSucceeds(updateDoc(user, { notify: { tasks: true } }));
+  await assertSucceeds(updateDoc(user, { notify: {} }));
+  await assertSucceeds(updateDoc(user, { notify }));
+  for (const bad of [
+    { pushTokens: [...pushTokens, 'token-10'] }, { pushTokens: 'token' }, { notify: { tasks: true, extra: true } },
+    { notify: { shopping: 'yes' } }, { notify: true },
+  ]) await assertFails(updateDoc(user, bad));
+  const other = doc(env.authenticatedContext('bob').firestore(), 'users/alice');
+  await assertFails(getDoc(other));
+  await assertFails(updateDoc(other, { notify }));
+  await assertFails(updateDoc(other, { pushTokens: [] }));
+  await assertSucceeds(updateDoc(user, { personalCalendar: { id: 'cal-p', name: 'Perso', setAt: 1 } }));
+  expect((await getDoc(user)).data()).toMatchObject({ notify, pushTokens });
+  await assertSucceeds(setDoc(user, { householdId: 'h1' }));
+});

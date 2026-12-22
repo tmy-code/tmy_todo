@@ -15,9 +15,12 @@ service cloud.firestore {
 
     // Same, as the household will be once the whole write is applied: lets the batch that creates a household also write its
     // first shops.
+    function householdAfter(hid) {
+      return getAfter(/databases/$(database)/documents/households/$(hid)).data;
+    }
+
     function isMemberAfter(hid) {
-      return signedIn()
-        && request.auth.uid in getAfter(/databases/$(database)/documents/households/$(hid)).data.memberUids;
+      return signedIn() && request.auth.uid in householdAfter(hid).memberUids;
     }
 
     // The signed-in user's verified email is in the household's invite list.
@@ -35,13 +38,26 @@ service cloud.firestore {
           && d.personalCalendar.setAt is int);
     }
 
-    // Only the user reads and writes their household id and personal agenda.
+    // Notification switches (docs/adr/0012): a missing one means on.
+    function validNotify(d) {
+      return !('notify' in d)
+        || (d.notify is map && d.notify.keys().hasOnly(['tasks', 'shopping'])
+          && d.notify.get('tasks', true) is bool && d.notify.get('shopping', true) is bool);
+    }
+
+    // The FCM tokens of this user's phones, at most 10.
+    function validPushTokens(d) {
+      return !('pushTokens' in d) || (d.pushTokens is list && d.pushTokens.size() <= 10);
+    }
+
+    // Only the user reads and writes their household id, personal agenda and notification settings.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['householdId', 'personalCalendar'])
+        && request.resource.data.keys().hasOnly(['householdId', 'personalCalendar', 'notify', 'pushTokens'])
         && request.resource.data.householdId is string
-        && validPersonalCalendar(request.resource.data);
+        && validPersonalCalendar(request.resource.data)
+        && validNotify(request.resource.data) && validPushTokens(request.resource.data);
     }
 
     function validCalendar(d) {
@@ -118,14 +134,21 @@ service cloud.firestore {
           || (resource != null && d[by] == resource.data[by] && d[at] == resource.data[at])));
     }
 
-    function validTask(d) {
+    // Who is in charge: a member of the household can be named by another; an unchanged claim of a former member stays.
+    function validClaim(d, members) {
+      return (d.claimedBy == null && d.claimedAt == null)
+        || (d.claimedAt is int && (d.claimedBy in members
+          || (resource != null && d.claimedBy == resource.data.claimedBy && d.claimedAt == resource.data.claimedAt)));
+    }
+
+    function validTask(d, members) {
       return d.keys().hasOnly(['title', 'note', 'place', 'slot', 'dueDate', 'claimedBy', 'claimedAt', 'done', 'doneAt', 'doneBy',
           'deletedAt', 'purgeAfter', 'calendarRev', 'calendarSyncedRev', 'calendarEvent', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
         && d.note is string && d.note.size() <= 2000
         && d.place is string && d.place.size() <= 200
         && validSlot(d.slot) && (d.dueDate == null || isDate(d.dueDate))
-        && validAction(d, 'claimedBy', 'claimedAt')
+        && validClaim(d, members)
         && d.done is bool && d.done == (d.doneBy != null) && validAction(d, 'doneBy', 'doneAt')
         && (d.deletedAt == null || d.deletedAt is int)
         // A late edit from the other phone must not transfer the Undo timer to its clock.
@@ -151,7 +174,7 @@ service cloud.firestore {
     match /users/{uid}/tasks/{id} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if signedIn() && request.auth.uid == uid
-        && (request.method == 'delete' || validTask(request.resource.data));
+        && (request.method == 'delete' || validTask(request.resource.data, [request.auth.uid]));
     }
 
     // Every new household collection must be explicitly allowed here.
@@ -160,7 +183,7 @@ service cloud.firestore {
       allow read: if isMember(hid) && coll in ['items', 'photos', 'shops', 'aisles', 'tasks', 'trips'];
 
       allow write: if isMemberAfter(hid) && coll in ['items', 'photos', 'shops', 'aisles', 'tasks', 'trips']
-        && (coll != 'tasks' || request.method == 'delete' || validTask(request.resource.data))
+        && (coll != 'tasks' || request.method == 'delete' || validTask(request.resource.data, householdAfter(hid).memberUids))
         && (coll != 'trips' || request.method == 'delete'
           || (validTrip(request.resource.data)
             && (request.method == 'create'

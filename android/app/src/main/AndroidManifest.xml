@@ -54,6 +54,10 @@
         <!-- Barcode of a product reference: Google Play services downloads its ready-made scanner when the app is installed. -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
 
+        <!-- Notifications (docs/adr/0012): their small icon, and no FCM token before the app asks for one. -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_household" />
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+
         <!-- Only the system download service may send this broadcast. -->
         <receiver android:name="com.tmycode.updater.UpdateDownloadReceiver" android:exported="true"
             android:permission="android.permission.SEND_DOWNLOAD_COMPLETED_INTENTS">

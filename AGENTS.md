@@ -18,7 +18,7 @@ A shared shopping list and tasks for a household of two, on two Android phones (
 - `src/shared/`: pure logic, no React and no Firebase, each file with its `*.test.ts` next to it. Put any rule you can test here (dates, sorting, what a write changes) and keep the screens thin. Types: `types.ts`; limits: `limits.ts`.
 - `src/client/data.ts` (articles, shops, household) and `src/client/task-data.ts` (tasks): every Firestore write and the live listeners. Screens never call Firestore directly.
 - `src/client/pages/`: one screen per file; `components.tsx` and `feedback.ts` hold the shared pieces (toast with Undo, confirm dialog); `format.ts` the French dates and counts.
-- `src/client/calendar/` (Google Agenda), `src/client/updater/` (in-app updates), `src/client/native.ts` (Android-only behaviour).
+- `src/client/calendar/` (Google Agenda), `src/client/updater/` (in-app updates), `src/client/native.ts` (Android-only behaviour), `src/client/push.ts` (this phone's notification token).
 - `firestore.rules` with `test/rules/`; `backup/` (NAS exporter); `scripts/` (build, phone driver, rules deploy).
 
 Before calling a change done: `npm run typecheck` and `npm test`, plus `npm run test:rules` if the rules changed, and a check on the phone (`npm run phone`) for a screen change.
@@ -69,4 +69,4 @@ The phones use a sideloaded Android app (ADR 0002): Capacitor wraps the React sc
 
 ## NAS backup
 
-`backup/` is a small container (`ghcr.io/tmy-code/tmy_todo_backup`) that exports Firestore to JSON and photo files on the NAS each night, read-only (ADR 0004). `backup-image.yml` builds it on **every push to main with no path filter**, because `update-nas-app.ps1` waits for that commit's build. Its tests run with `npm test`.
+`backup/` is a small container (`ghcr.io/tmy-code/tmy_todo_backup`) that exports Firestore to JSON and photo files on the NAS each night, read-only (ADR 0004). It also sends the notifications (ADR 0012): a worker thread (`notify-loop.ts`, rules in `notify-plan.ts`) that keeps what it has already told in `/data/notifier.json`; raise its `VERSION` whenever `sig` or an entry changes. Never log a token, a name or a title. `backup-image.yml` builds it on **every push to main with no path filter**, because `update-nas-app.ps1` waits for that commit's build. Its tests run with `npm test`.

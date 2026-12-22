@@ -7,15 +7,15 @@ export interface TaskWrite {
   bumpRev: boolean;
 }
 
-export function newTask(fields: Partial<TaskFields> & { title: string }, now: number, uid: string, claim: boolean): Omit<Task, 'id'> {
+export function newTask(fields: Partial<TaskFields> & { title: string }, now: number, uid: string): Omit<Task, 'id'> {
   return {
     title: fields.title.trim(),
     note: fields.note ?? '',
     place: fields.place?.trim() ?? '',
     slot: fields.slot ?? null,
     dueDate: fields.dueDate ?? null,
-    claimedBy: claim ? uid : null,
-    claimedAt: claim ? now : null,
+    claimedBy: fields.claimedBy ?? null,
+    claimedAt: fields.claimedBy ? now : null,
     done: false,
     doneAt: null,
     doneBy: null,
@@ -42,16 +42,17 @@ export function editWrite(before: Task, fields: TaskFields, now: number, uid: st
   if (!slotEquals(before.slot, fields.slot)) patch.slot = fields.slot;
   const bumpRev = Object.keys(patch).length > 0;
   if (fields.dueDate !== before.dueDate) patch.dueDate = fields.dueDate;
-  if (!bumpRev && patch.dueDate === undefined) return { patch, bumpRev };
+  // Who is in charge is not in the agenda event: no new revision.
+  if (fields.claimedBy !== before.claimedBy) {
+    patch.claimedBy = fields.claimedBy;
+    patch.claimedAt = fields.claimedBy ? now : null;
+  }
+  if (Object.keys(patch).length === 0) return { patch, bumpRev };
   return { patch: { ...patch, updatedAt: now, updatedBy: uid }, bumpRev };
 }
 
 export function doneWrite(done: boolean, now: number, uid: string): TaskWrite {
   return { patch: { done, doneAt: done ? now : null, doneBy: done ? uid : null, updatedAt: now, updatedBy: uid }, bumpRev: true };
-}
-
-export function claimWrite(claim: boolean, now: number, uid: string): TaskWrite {
-  return { patch: { claimedBy: claim ? uid : null, claimedAt: claim ? now : null, updatedAt: now, updatedBy: uid }, bumpRev: false };
 }
 
 export function deleteKind(task: Task, calendar: AgendaRef | null): 'hard' | 'tombstone' {

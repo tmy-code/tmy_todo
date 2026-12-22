@@ -59,7 +59,7 @@ it('requires valid fields, timestamps and attribution', async () => {
   for (const bad of [
     { title: '' }, { title: 'a'.repeat(201) }, { note: 'a'.repeat(2001) }, { place: 'a'.repeat(201) }, { extra: 0 },
     { createdBy: 'bob' }, { updatedAt: 'now' }, { deletedAt: false }, { purgeAfter: 6 }, { deletedAt: 1, purgeAfter: 'soon' },
-    { claimedBy: 'bob', claimedAt: 1 }, { claimedAt: 1 }, { claimedBy: 'alice' }, { done: true },
+    { claimedBy: 'carol', claimedAt: 1 }, { claimedBy: 'unknown', claimedAt: 1 }, { claimedAt: 1 }, { claimedBy: 'alice' }, { claimedBy: 'bob' }, { done: true },
     { done: true, doneBy: 'bob', doneAt: 1 }, { doneBy: 'alice', doneAt: 1 }, { doneAt: 1 },
     { calendarEvent: { calendarId: 'c', eventId: 'e', extra: 1 } }, { calendarRev: '1' },
   ]) await assertFails(setDoc(ref, validTask(bad)));
@@ -95,10 +95,10 @@ it('preserves the other member’s claim and completion through edits, deletion 
   const a = member();
   const b = member('bob');
   await setDoc(a, validTask());
-  await assertFails(updateDoc(a, { claimedBy: 'bob', claimedAt: 1 }));
+  await assertSucceeds(updateDoc(a, { claimedBy: 'bob', claimedAt: 1 }));
   await assertSucceeds(updateDoc(a, { claimedBy: 'alice', claimedAt: 2, done: true, doneBy: 'alice', doneAt: 2 }));
   await assertSucceeds(updateDoc(b, { title: 'Test', updatedBy: 'bob' }));
-  await assertFails(updateDoc(b, { claimedAt: 3 }));
+  await assertSucceeds(updateDoc(b, { claimedAt: 3 }));
   await assertFails(updateDoc(b, { doneAt: 3 }));
   await assertSucceeds(updateDoc(b, { deletedAt: 3, purgeAfter: 6003 }));
   await assertSucceeds(updateDoc(b, { deletedAt: null, purgeAfter: null }));
@@ -106,4 +106,18 @@ it('preserves the other member’s claim and completion through edits, deletion 
   await assertSucceeds(updateDoc(b, { claimedBy: 'bob', claimedAt: 4 }));
   await assertSucceeds(updateDoc(a, { claimedBy: null, claimedAt: null }));
   await assertSucceeds(updateDoc(b, { done: false, doneAt: null, doneBy: null }));
+});
+
+it('lets a member name another member, and keeps the claim of a former member', async () => {
+  const a = member();
+  await assertSucceeds(setDoc(a, validTask({ claimedBy: 'bob', claimedAt: 1 })));
+  await assertFails(updateDoc(a, { claimedBy: 'carol', claimedAt: 2 }));
+  await assertFails(updateDoc(a, { done: true, doneBy: 'bob', doneAt: 2 }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), 'households/h1'), { memberUids: ['alice'] });
+  });
+  await assertSucceeds(updateDoc(a, { title: 'Test' }));
+  await assertFails(updateDoc(a, { claimedAt: 3 }));
+  await assertSucceeds(updateDoc(a, { claimedBy: null, claimedAt: null }));
+  await assertFails(updateDoc(a, { claimedBy: 'bob', claimedAt: 4 }));
 });

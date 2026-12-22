@@ -21,7 +21,7 @@ Do these once, in order. Nothing here is automated: the Firebase project, the ke
 9. **Security rules.** `npx firebase-tools login`, then `npx firebase-tools use --add` (writes the gitignored `.firebaserc`), then `npm run deploy:rules` (from the main checkout or any worktree of it: the script reads the main checkout's `.firebaserc`). Redeploy whenever `firestore.rules` changes.
 10. **API key restriction** (recommended). Google Cloud console > APIs & Services > Credentials > "Browser key (auto created by Firebase)" > API restrictions: Identity Toolkit API, Token Service API, Cloud Firestore API, Firebase Installations API.
 11. **Backup service account** (the nightly export to the NAS, ADR 0004).
-    1. Google Cloud console > IAM & Admin > Service accounts > create `tmy-todo-backup` with the role **Cloud Datastore Viewer** (`roles/datastore.viewer`) and nothing else.
+    1. Google Cloud console > IAM & Admin > Service accounts > create `tmy-todo-backup` with the role **Cloud Datastore Viewer** (`roles/datastore.viewer`) and nothing else (step 14 adds the one for the notifications).
     2. Keys > Add key > JSON.
     3. Run `C:\tmy_workspace\infra\nas\Set todo backup key.cmd` and give it the path of the downloaded file.
     4. Delete the downloaded file.
@@ -38,3 +38,8 @@ Do these once, in order. Nothing here is automated: the Firebase project, the ke
     4. In Google Agenda, check that both accounts can edit ("Apporter des modifications") the family agenda.
     5. `npm run deploy:rules` **before** installing the first release with tasks.
     6. On each phone: Réglages > Google Agenda > Connecter mon compte Google. On "application non validée", touch "Paramètres avancés", then "Accéder à _todo", and tick Agenda. Then one person chooses the agenda.
+14. **Notifications** (ADR 0012). The NAS sends them with the account of step 11. Nothing is billed; never link a billing account.
+    1. Google Cloud console, the Firebase project: APIs & Services > Library > check that **Firebase Cloud Messaging API** is enabled.
+    2. IAM & Admin > Roles > **Create role** « tmy_todo notifications » with the single permission `cloudmessaging.messages.create`.
+    3. IAM > `tmy-todo-backup` > Edit > **add** that role. Keep Cloud Datastore Viewer; the key file does not change. (Instead of steps 2 and 3, the predefined role `roles/firebasecloudmessaging.admin` also works.)
+    4. APIs & Services > Credentials > the Android key: if it is restricted, also allow **Firebase Installations API** and **FCM Registration API**.

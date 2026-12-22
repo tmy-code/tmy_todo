@@ -11,7 +11,9 @@ The app is in French; code uses the English names on the right. Use the French w
 | Quand, Planifier | `slot` | A date, optionally with a local time and duration. No time means all day. |
 | Lieu | `place` | Free text for where to do the task. |
 | Échéance, À faire avant le | `dueDate` | A task deadline independent of its planned date. |
-| Je m’en occupe | `claimedBy` | The member who took this task. A member can take it or release it. |
+| Qui | `claimedBy` | The member in charge of a task: « Personne », « Moi » (formerly the « Je m’en occupe » button) or the other member. |
+| Confier | `claimedBy` set by someone else | To give a task to the other member; they can be told. |
+| Notifications | `users/{uid}.notify`, `pushTokens` | What this member is told on their phones: « Tâche confiée », « Liste des courses modifiée » (ADR 0012). |
 | Fait | `done` | A completed task, kept in the collapsed section until cleared. |
 | Effacer les tâches faites | `clearDoneTasks` | Removes completed tasks from the list, with Undo. |
 | Agenda du foyer | `household.calendar` | The shared Google agenda that planned shared tasks are sent to, chosen in Réglages > Google Agenda. Each phone connects its own Google account. |

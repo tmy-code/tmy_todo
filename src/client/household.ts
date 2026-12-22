@@ -4,7 +4,7 @@ import { db } from './firebase.ts';
 import { cataloguePatch } from '../shared/product-catalogue.ts';
 import { seedDocs } from '../shared/seed.ts';
 import { bumpOpenPlannedTasks } from './task-data.ts';
-import type { AgendaRef, Household, HouseholdCalendar } from '../shared/types.ts';
+import type { AgendaRef, Household, HouseholdCalendar, NotifyPrefs } from '../shared/types.ts';
 
 export const HOUSEHOLD_KEY = 'tmy_todo.householdId';
 
@@ -129,6 +129,10 @@ export function setPersonalCalendar(cal: AgendaRef | null): void {
   const personalCalendar = cal ? { id: cal.id, name: cal.name, setAt: Date.now() } : null;
   updateDoc(doc(db, 'users', uid), { personalCalendar }).catch(reportWriteError);
   if (cal) bumpOpenPlannedTasks('personal');
+}
+
+export function setNotifyPrefs(prefs: NotifyPrefs): void {
+  updateDoc(doc(db, 'users', writeContext().uid), { notify: prefs }).catch(reportWriteError);
 }
 
 /** Keeps a barcode's name in the household catalogue (ADR 0010). 'lookup' never replaces an entry; 'user' (saved reference) does. Does nothing when nothing changes. */

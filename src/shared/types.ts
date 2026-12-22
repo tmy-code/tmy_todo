@@ -87,11 +87,21 @@ export interface ScopedTask extends Task {
   scope: TaskScope;
 }
 
-export type TaskFields = Pick<Task, 'title' | 'note' | 'place' | 'slot' | 'dueDate'>;
+export type TaskFields = Pick<Task, 'title' | 'note' | 'place' | 'slot' | 'dueDate' | 'claimedBy'>;
+
+/** What a member wants to be told about on their phones (ADR 0012). */
+export interface NotifyPrefs {
+  tasks: boolean;
+  shopping: boolean;
+}
 
 export interface UserDoc {
   householdId: string;
   personalCalendar?: PersonalCalendar | null;
+  /** A missing key means true. */
+  notify?: Partial<NotifyPrefs>;
+  /** FCM tokens of this member's phones, at most 10, oldest first. */
+  pushTokens?: string[];
 }
 
 /** A rayon of one shop. Its position in Shop.aisles is the walking order. */
