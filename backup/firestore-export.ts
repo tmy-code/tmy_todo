@@ -101,7 +101,15 @@ export async function exportOnce(opts: ExportOptions): Promise<ExportResult> {
       return;
     }
     const snapshot = await collection.get();
-    const out = snapshot.docs.map((d) => ({ id: d.id, data: toJson(d.data()) }));
+    const out = snapshot.docs.map((d) => {
+      let data = d.data();
+      // The phones' notification tokens (ADR 0012) are not part of the copy.
+      if (collection.path === 'users') {
+        const { pushTokens: _, ...rest } = data;
+        data = rest;
+      }
+      return { id: d.id, data: toJson(data) };
+    });
     counts[collection.path] = out.length;
     docs += out.length;
     if (collection.id === 'items') {

@@ -9,6 +9,7 @@ import { addOtherPerson, cancelInvite, inviteEmail, removeOtherPerson, renameMem
 import { hasLegacyAisles, legacyAislePlan } from '../../shared/legacy-aisles.ts';
 import { collator } from '../../shared/text.ts';
 import { Icon } from '../icons.tsx';
+import { NotificationSettings } from './NotificationSettings.tsx';
 import { UpdateSettings } from '../updater/UpdateSettings.tsx';
 
 /** The household (members, invitations), the link to the shops, and the account. */
@@ -206,6 +207,8 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
       ) : null}
 
       <CalendarSettings householdId={householdId} email={user.email} />
+
+      <NotificationSettings />
 
       <h2 className="section-title">Compte</h2>
       <p>{user.email}</p>

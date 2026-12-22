@@ -6,7 +6,7 @@ status: accepted
 
 The data is in Firebase, outside the NAS and its backups. A small container from this repository (`backup/`, image `ghcr.io/tmy-code/tmy_todo_backup`) runs on the NAS and, every night at 03:30 (the NAS is off between 00:05 and 01:00), reads every document with the Admin SDK and writes plain JSON and photo files in `/volume1/docker/tmy_todo_backup`: `exports/<date>/…`, `exports/latest.txt`, `photos/<hid>/<itemId>-v<version>.<ext>` and `last-run.json`. It keeps the 30 newest exports and deletes photo files no kept export refers to. When the last good export is more than 20 hours old at start-up, it exports at once (catch-up).
 
-It uses a service account with the single role **Cloud Datastore Viewer**, so it cannot write: `node run-loop.ts --verify-read-only` proves it (it exits 0 only when a write is refused). The key file is put on the NAS (root-owned, mode 600) by `infra/nas/set-todo-backup-key.ps1` and is never in git.
+It uses a service account with the single role **Cloud Datastore Viewer**, so it cannot write: `node run-loop.ts --verify-read-only` proves it (it exits 0 only when a write is refused). Since ADR 0012 the account also has the permission to send notifications (`cloudmessaging.messages.create`); it still cannot write. The key file is put on the NAS (root-owned, mode 600) by `infra/nas/set-todo-backup-key.ps1` and is never in git.
 
 The exporter is generic: it walks `listCollections()` recursively, so the collections of later versions are exported with no code change. Photo documents are only fetched for the items whose photo file is missing.
 

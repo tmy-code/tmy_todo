@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forWhomLabel, forWhomOptions } from './for-whom.ts';
+import { assigneeOptions, forWhomLabel, forWhomOptions } from './for-whom.ts';
 
 const household = {
   memberUids: ['alice', 'bob'],
@@ -26,5 +26,13 @@ describe('forWhomLabel', () => {
     expect(forWhomLabel('p1', household, 'bob')).toBe('Léo');
     expect(forWhomLabel(null, household, 'bob')).toBeNull();
     expect(forWhomLabel('gone', household, 'bob')).toBeNull();
+  });
+});
+
+describe('assigneeOptions', () => {
+  it('offers nobody, "Moi" and the other members, never the people without an account', () => {
+    expect(assigneeOptions(household, 'bob')).toEqual([{ value: '', label: 'Personne' }, { value: 'bob', label: 'Moi' }, { value: 'alice', label: 'Alice' }]);
+    expect(assigneeOptions({ memberUids: ['alice', 'chloe'], memberNames: {} }, 'alice').map((o) => o.label)).toEqual(['Personne', 'Moi', 'Membre']);
+    expect(assigneeOptions(null, 'alice')).toHaveLength(2);
   });
 });

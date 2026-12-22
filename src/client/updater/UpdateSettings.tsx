@@ -1,5 +1,5 @@
 import { isAndroidApp } from '../native.ts';
-import { checkNow, enableNotifications, updateNow, useUpdater } from './store.ts';
+import { checkNow, updateNow, useUpdater } from './store.ts';
 import { UI, updateErrorText } from './texts.ts';
 
 /** The "Application" block of Réglages: the version and the manual check for an update (ADR 0005). */
@@ -53,14 +53,6 @@ export function UpdateSettings() {
           </>
         ) : null}
       </div>
-      {u.enabled && (u.notificationPermission === 'prompt' || u.notificationPermission === 'denied') ? (
-        <>
-          <p className="field-hint">{UI.notificationsOff}</p>
-          <button type="button" className="button button-block" onClick={() => void enableNotifications()}>
-            {UI.enableNotifications}
-          </button>
-        </>
-      ) : null}
     </>
   );
 }

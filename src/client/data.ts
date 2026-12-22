@@ -24,7 +24,7 @@ import { newTrip } from '../shared/trips.ts';
 import { availableIn } from '../shared/shop-view.ts';
 import type { LegacyAislePlan } from '../shared/legacy-aisles.ts';
 import { collator, normalize } from '../shared/text.ts';
-import type { Household, Item, ItemFields, ItemKind, PersonalCalendar, Photo, ProductRef, RefOpinion, Shop, ShopKind, Task } from '../shared/types.ts';
+import type { Household, Item, ItemFields, ItemKind, NotifyPrefs, PersonalCalendar, Photo, ProductRef, RefOpinion, Shop, ShopKind, Task, UserDoc } from '../shared/types.ts';
 import { db } from './firebase.ts';
 
 export interface SyncInfo {
@@ -44,6 +44,10 @@ export interface DataState {
   personalPending: ReadonlySet<string>;
   personalTasksError: string | null;
   personalCalendar: PersonalCalendar | null;
+  notify: NotifyPrefs;
+  pushTokens: string[];
+  /** The server has answered for the shared tasks at least once: an unknown task really does not exist. */
+  tasksLive: boolean;
   sync: SyncInfo;
   writeError: string | null;
   /** What went wrong while reading, when `status` is 'error'. */
@@ -69,6 +73,9 @@ const EMPTY: DataState = {
   personalPending: new Set(),
   personalTasksError: null,
   personalCalendar: null,
+  notify: { tasks: true, shopping: true },
+  pushTokens: [],
+  tasksLive: false,
   sync: { tone: 'syncing', pending: 0 },
   writeError: null,
   error: null,
@@ -170,13 +177,18 @@ export function startData(householdId: string, userId: string): void {
       { includeMetadataChanges: true },
       (snap) => {
         pendingDocs.user = snap.metadata.hasPendingWrites ? 1 : 0;
-        emit({ personalCalendar: snap.data()?.personalCalendar ?? null });
+        const user = snap.data() as Partial<UserDoc> | undefined;
+        emit({
+          personalCalendar: user?.personalCalendar ?? null,
+          notify: { tasks: user?.notify?.tasks !== false, shopping: user?.notify?.shopping !== false },
+          pushTokens: user?.pushTokens ?? [],
+        });
         markReady('user');
         recomputeSync();
       },
       () => {
         pendingDocs.user = 0;
-        emit({ personalCalendar: null });
+        emit({ personalCalendar: null, notify: EMPTY.notify, pushTokens: [] });
         markReady('user');
         recomputeSync();
       },
@@ -195,7 +207,7 @@ export function startData(householdId: string, userId: string): void {
     listen('tasks', col('tasks'), (snap) => {
       const tasks = snap.docs.map((d) => ({ ...(d.data() as Omit<Task, 'id'>), id: d.id }));
       const taskPending = new Set(snap.docs.filter((d) => d.metadata.hasPendingWrites).map((d) => d.id));
-      emit({ tasks, taskPending, tasksError: null });
+      emit({ tasks, taskPending, tasksError: null, tasksLive: state.tasksLive || !snap.metadata.fromCache });
     }),
     listen('personalTasks', collection(db, 'users', userId, 'tasks'), (snap) => {
       const personalTasks = snap.docs.map((d) => ({ ...(d.data() as Omit<Task, 'id'>), id: d.id }));

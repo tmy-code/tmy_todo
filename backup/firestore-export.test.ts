@@ -34,7 +34,7 @@ afterEach(async () => {
 const PIXEL = `data:image/webp;base64,${Buffer.from('fake-image').toString('base64')}`;
 
 const db = fakeDb({
-  users: { u1: { data: { householdId: 'h1' } } },
+  users: { u1: { data: { householdId: 'h1', notify: { tasks: false }, pushTokens: ['fake-token'] } } },
   households: {
     h1: {
       data: { name: 'Foyer', memberUids: ['u1'] },
@@ -55,7 +55,7 @@ describe('exportOnce', () => {
     expect(result).toEqual({ name: '2026-01-10_0330', docs: 5, photosFetched: 1 });
     const base = join(root, 'exports', '2026-01-10_0330');
     expect(JSON.parse(await readFile(join(base, 'households', 'h1', 'items.json'), 'utf8'))).toHaveLength(2);
-    expect(JSON.parse(await readFile(join(base, 'users.json'), 'utf8'))).toEqual([{ id: 'u1', data: { householdId: 'h1' } }]);
+    expect(JSON.parse(await readFile(join(base, 'users.json'), 'utf8'))).toEqual([{ id: 'u1', data: { householdId: 'h1', notify: { tasks: false } } }]);
     const photos = JSON.parse(await readFile(join(base, 'households', 'h1', 'photos.json'), 'utf8'));
     expect(photos).toEqual([{ id: 'i1', data: { version: 2, file: 'i1-v2.webp' } }]);
     expect(await readFile(join(root, 'photos', 'h1', 'i1-v2.webp'), 'utf8')).toBe('fake-image');

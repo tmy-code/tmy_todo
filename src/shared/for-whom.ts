@@ -28,3 +28,11 @@ export function forWhomLabel(forWhom: string | null, household: Pick<Household, 
   if (forWhom === null || forWhom === EVERYONE) return null;
   return forWhomOptions(household, uid).find((o) => o.value === forWhom)?.label ?? null;
 }
+
+/** The "Qui" choices of a task: nobody, Moi, then the other members. People without an account cannot be in charge. */
+export function assigneeOptions(household: Pick<Household, 'memberUids' | 'memberNames'> | null, uid: string): ForWhomOption[] {
+  const others = (household?.memberUids ?? [])
+    .filter((member) => member !== uid)
+    .map((member) => ({ value: member, label: household?.memberNames[member] ?? 'Membre' }));
+  return [{ value: '', label: 'Personne' }, { value: uid, label: 'Moi' }, ...others];
+}

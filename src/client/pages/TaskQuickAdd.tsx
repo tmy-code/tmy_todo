@@ -3,6 +3,7 @@ import { parseTask, type ParseKind, type ParsedTask } from '../../shared/task-pa
 import { showToast } from '../feedback.ts';
 import { formatDue, formatSlot } from '../format.ts';
 import { Icon, type IconName } from '../icons.tsx';
+import { writeContext } from '../data.ts';
 import { createTask, undoQuickTask } from '../task-data.ts';
 import { useKeyboardOffset, useQuickAddInput } from './QuickAdd.tsx';
 
@@ -65,8 +66,7 @@ export function TaskQuickAdd({ disabled, today, text, setText }: { disabled: boo
     }
     const personal = parsed.personal;
     const id = createTask(
-      { title: parsed.title, slot: parsed.slot, dueDate: parsed.dueDate, place: parsed.place },
-      parsed.claim,
+      { title: parsed.title, slot: parsed.slot, dueDate: parsed.dueDate, place: parsed.place, claimedBy: parsed.claim ? writeContext().uid : null },
       personal ? 'personal' : 'household',
     );
     showToast(`« ${parsed.title} » ajoutée${personal ? ' à tes tâches perso' : ''}`, {

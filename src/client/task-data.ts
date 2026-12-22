@@ -1,5 +1,5 @@
 import { collection, deleteDoc, doc, increment, setDoc, updateDoc, writeBatch, type DocumentReference, type WriteBatch } from 'firebase/firestore';
-import { claimWrite, clearableDone, deleteKind, doneWrite, editWrite, newTask, tombstoneWrite, undeleteWrite, type TaskWrite } from '../shared/task-actions.ts';
+import { clearableDone, deleteKind, doneWrite, editWrite, newTask, tombstoneWrite, undeleteWrite, type TaskWrite } from '../shared/task-actions.ts';
 import type { AgendaRef, CalendarEventRef, ScopedTask, Task, TaskFields, TaskScope } from '../shared/types.ts';
 import { fireWrite, getDataState, subscribeData, writeContext, type DataState } from './data.ts';
 import { TOAST_MS } from './feedback.ts';
@@ -37,10 +37,11 @@ function write(scope: TaskScope, id: string, { patch, bumpRev }: TaskWrite): voi
   fireWrite(updateDoc(taskRef(scope, id), bumpRev ? { ...patch, calendarRev: increment(1) } : patch));
 }
 
-export function createTask(fields: Partial<TaskFields> & { title: string }, claim = false, scope: TaskScope = 'household'): string {
+export function createTask(fields: Partial<TaskFields> & { title: string }, scope: TaskScope = 'household'): string {
   const { uid } = writeContext();
   const ref = doc(collection(db, ...taskPath(scope)));
-  fireWrite(setDoc(ref, newTask(fields, Date.now(), uid, scope === 'household' && claim)));
+  // A personal task has nobody to name.
+  fireWrite(setDoc(ref, newTask(scope === 'personal' ? { ...fields, claimedBy: null } : fields, Date.now(), uid)));
   return ref.id;
 }
 
@@ -57,10 +58,6 @@ export function saveTask(before: ScopedTask, fields: TaskFields): void {
 
 export function setTaskDone(scope: TaskScope, id: string, done: boolean): void {
   write(scope, id, doneWrite(done, Date.now(), writeContext().uid));
-}
-
-export function claimTask(id: string, claim: boolean): void {
-  write('household', id, claimWrite(claim, Date.now(), writeContext().uid));
 }
 
 export function deleteTask(task: ScopedTask): { undo: () => void } {

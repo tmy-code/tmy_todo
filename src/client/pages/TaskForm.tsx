@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { assigneeOptions } from '../../shared/for-whom.ts';
 import { addDaysIso } from '../../shared/local-date.ts';
 import { slotEquals } from '../../shared/task-actions.ts';
 import { calendarStatus, visibleTasks, type CalendarStatus } from '../../shared/task-view.ts';
 import type { ScopedTask, TaskFields } from '../../shared/types.ts';
 import { useCalendarAuth } from '../calendar/auth.ts';
-import { ChoiceChips, Field, FormError, Layout, NotFound, SaveButton } from '../components.tsx';
+import { ChoiceChips, Field, FormError, Layout, Loading, NotFound, SaveButton } from '../components.tsx';
 import { useData, writeContext } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
 import { setLeaveGuard } from '../native.ts';
 import { goBack, navigate } from '../router.ts';
-import { agendaFor, claimTask, createTask, deleteTask, isTaskPending, saveTask, scopedTasks } from '../task-data.ts';
-import { claimLabel, useToday } from './Tasks.tsx';
+import { agendaFor, createTask, deleteTask, isTaskPending, saveTask, scopedTasks } from '../task-data.ts';
+import { useToday } from './Tasks.tsx';
 
-const EMPTY: TaskFields = { title: '', place: '', note: '', slot: null, dueDate: null };
+const EMPTY: TaskFields = { title: '', place: '', note: '', slot: null, dueDate: null, claimedBy: null };
 const DURATIONS = [
   { value: '30', label: '30 min' },
   { value: '60', label: '1 h' },
@@ -56,12 +57,22 @@ export function TaskForm({ taskId }: { taskId: string | null }) {
   if (!before && task) setBefore(task);
   if (taskId && !before) {
     if (tasksError) return <Layout title="Modifier la tâche" back="/taches" entry><FormError error={tasksError} /></Layout>;
+    // Opened from a notification, the task may not have reached this phone yet.
+    if (!data.tasksLive) {
+      return (
+        <Layout title="Modifier la tâche" back="/taches" entry>
+          {data.sync.tone === 'offline'
+            ? <p className="empty">Pas de connexion. Vérifie internet : la tâche s’affichera dès que le téléphone sera en ligne.</p>
+            : <Loading />}
+        </Layout>
+      );
+    }
     return <NotFound task />;
   }
   return <TaskEditor before={before} current={task?.scope === before?.scope ? task : undefined} />;
 }
 
-/** Creates a task, or edits one: tapping a task in the list opens this form. `current` is its live copy, for the immediate actions. */
+/** Creates a task, or edits one: tapping a task in the list opens this form. `current` is its live copy, for the delete button and the agenda line. */
 function TaskEditor({ before, current }: { before?: ScopedTask; current?: ScopedTask }) {
   const data = useData();
   const { household } = data;
@@ -74,14 +85,14 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
   const initial = before ?? EMPTY;
   const [fields, setFields] = useState<TaskFields>(initial);
   const [noteOpen, setNoteOpen] = useState(!!initial.note);
-  const [claim, setClaim] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = useRef<HTMLInputElement>(null);
   const deleted = useRef(false);
   const today = useToday();
   const { uid } = writeContext();
   const { slot } = fields;
-  const dirty = (!before && personal) || claim || fields.title !== initial.title || fields.note !== initial.note || fields.place !== initial.place
+  const assignees = assigneeOptions(household, uid);
+  const dirty = (!before && personal) || fields.claimedBy !== initial.claimedBy || fields.title !== initial.title || fields.note !== initial.note || fields.place !== initial.place
     || fields.dueDate !== initial.dueDate || !slotEquals(slot, initial.slot);
 
   useEffect(() => {
@@ -111,8 +122,9 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
       saveTask(before, fields);
       goBack('/taches');
     } else {
-      if (personal) createTask(fields, false, 'personal');
-      else createTask(fields, claim);
+      // A new task cannot name someone who has left the household: the rules would refuse it and the input would be lost.
+      const claimedBy = assignees.some((o) => o.value === fields.claimedBy) ? fields.claimedBy : null;
+      createTask({ ...fields, claimedBy }, personal ? 'personal' : 'household');
       navigate('/taches', { replace: true });
     }
   }
@@ -137,16 +149,6 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
         ) : null}
         {personal && before ? (
           <p className="field-hint"><Icon name="user" /> Tâche perso : visible seulement par toi.</p>
-        ) : current && !missing ? (
-          <div className="field">
-            <h2 className="field-label">Qui</h2>
-            <div className="list-status">
-              <span>{claimLabel(current, uid, household?.memberNames ?? {})}</span>
-              <button type="button" className="button button-small" onClick={() => claimTask(current.id, current.claimedBy !== uid)}>
-                {current.claimedBy === uid ? 'Je ne m’en occupe plus' : 'Je m’en occupe'}
-              </button>
-            </div>
-          </div>
         ) : null}
         {current && !missing ? <AgendaLine personal={personal} status={calendarStatus(current, calendar, isTaskPending(current, data))} name={calendar?.name ?? null} /> : null}
         <Field label="Titre" error={error}>
@@ -169,13 +171,24 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
             <div className="choice-chips">
               <button type="button" className="choice-chip" aria-pressed={personal} onClick={() => {
                 setPersonal(!personal);
-                setClaim(false);
+                if (!personal) setFields({ ...fields, claimedBy: null });
               }}>
                 {personal ? <Icon name="check" /> : null}
                 Pour moi seul
               </button>
             </div>
             {personal ? <p className="field-hint">Visible seulement par toi, jamais par l’autre membre du foyer.</p> : null}
+          </div>
+        ) : null}
+        {!personal ? (
+          <div className="field">
+            <h2 className="field-label">Qui</h2>
+            <ChoiceChips
+              label="Qui"
+              options={assignees}
+              value={[fields.claimedBy ?? '']}
+              onChange={([next]) => setFields({ ...fields, claimedBy: next || null })}
+            />
           </div>
         ) : null}
         <div className="field">
@@ -249,14 +262,6 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
         ) : (
           <button type="button" className="button" onClick={() => setNoteOpen(true)}>Ajouter une note</button>
         )}
-        {!taskId && !personal ? (
-          <div className="choice-chips">
-            <button type="button" className="choice-chip" aria-pressed={claim} onClick={() => setClaim(!claim)}>
-              {claim ? <Icon name="check" /> : null}
-              Je m’en occupe
-            </button>
-          </div>
-        ) : null}
         <SaveButton disabled={!!tasksError}>{missing ? 'Enregistrer comme nouvelle tâche' : 'Enregistrer'}</SaveButton>
         {current && !missing ? (
           <div className="danger-zone">

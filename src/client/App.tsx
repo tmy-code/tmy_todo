@@ -5,6 +5,7 @@ import { Loading, NotFound } from './components.tsx';
 import { startData, stopData, useData } from './data.ts';
 import { configMissing } from './firebase.ts';
 import { findHousehold, type HouseholdLookup } from './household.ts';
+import { forgetPushToken, usePushRegistration } from './push.ts';
 import { navigate, useRoute } from './router.ts';
 import { CategoryForm } from './pages/CategoryForm.tsx';
 import { CategoryPicker } from './pages/CategoryPicker.tsx';
@@ -45,6 +46,10 @@ export function App() {
 
 function Gate() {
   const auth = useAuth();
+  // Also covers a sign-out made offline, where the token could not be removed from the account.
+  useEffect(() => {
+    if (auth.status === 'signedOut') forgetPushToken();
+  }, [auth.status]);
   if (auth.status === 'loading') return <Loading />;
   if (auth.status === 'signedOut' || !auth.user) return <SignIn />;
   return <Household user={auth.user} />;
@@ -165,6 +170,7 @@ function Routes({ user, householdId }: { user: User; householdId: string }) {
   // Keep the quick-add draft while visiting another screen, scoped to this account and household.
   const [taskDraft, setTaskDraft] = useState('');
   useAutoUpdatePrompt(route);
+  usePushRegistration();
   const [a, b, c, d] = route;
   if (a === undefined) return <Home />;
   if (a === 'taches' && !b) return <Tasks draft={taskDraft} onDraftChange={setTaskDraft} />;

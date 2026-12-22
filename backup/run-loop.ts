@@ -2,12 +2,13 @@ import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { nextRunAt, shouldCatchUp } from './export-plan.ts';
 import { exportOnce } from './firestore-export.ts';
 import { updateTripArchive } from './trip-archive.ts';
 
-// The NAS exporter (docs/adr/0004). It only reads Firestore, with a read-only service account whose key file is named by
-// GOOGLE_APPLICATION_CREDENTIALS. Nothing secret is ever logged.
+// The NAS exporter (docs/adr/0004) and the start of the notifier (docs/adr/0012). Both only read Firestore, with a service
+// account that cannot write it, whose key file is named by GOOGLE_APPLICATION_CREDENTIALS. Nothing secret is ever logged.
 
 const DATA_DIR = process.env['DATA_DIR'] ?? '/data';
 const KEEP = Number(process.env['KEEP'] ?? 30);
@@ -60,6 +61,21 @@ async function runExport(): Promise<boolean> {
   }
 }
 
+/** The notifications (docs/adr/0012) run in a worker: whatever happens to it, the export goes on. */
+function startNotifier(): void {
+  try {
+    const worker = new Worker(new URL('./notify-loop.ts', import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: 96 } });
+    // Only the code: a message could quote data.
+    worker.on('error', (e: NodeJS.ErrnoException) => log(`notifier error: ${e.code ?? e.name}`));
+    worker.on('exit', (code) => {
+      log(`notifier stopped (${code}), restarting in an hour`);
+      setTimeout(startNotifier, RETRY_MS);
+    });
+  } catch (e) {
+    log(`notifier could not start: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`);
+  }
+}
+
 /** Exits 0 only when a write is refused: proof that the key cannot change anything. */
 async function verifyReadOnly(): Promise<void> {
   try {
@@ -85,6 +101,7 @@ function sleep(ms: number): Promise<void> {
 async function main(): Promise<void> {
   if (process.argv.includes('--verify-read-only')) return verifyReadOnly();
   if (process.argv.includes('--once')) process.exit((await runExport()) ? 0 : 1);
+  startNotifier();
 
   // The NAS may have been off at the usual time: catch up first when the last good export is old.
   if (shouldCatchUp(await readLastOk(), new Date())) {

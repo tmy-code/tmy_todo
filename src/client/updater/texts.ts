@@ -127,6 +127,4 @@ export const UI = {
   available: (version: string) => `Version ${version} disponible`,
   inProgress: 'Mise à jour en cours',
   seeProgress: 'Voir la progression',
-  notificationsOff: 'Active les notifications pour savoir quand une nouvelle version sort.',
-  enableNotifications: 'Activer les notifications',
 };
