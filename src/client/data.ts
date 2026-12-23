@@ -291,10 +291,10 @@ export function addToList(itemId: string, addShopId?: string): void {
   fire(updateDoc(itemRef(itemId), { ...addToListPatch(Date.now(), uid), useCount: increment(1), ...shop }));
 }
 
-/** Creates an item known only by its name and puts it on the list. Returns its id. */
-export function createItemOnList(name: string): string {
+/** Creates an item known only by its name and puts it on the list, in `shopId` when added from that shop's view. Returns its id. */
+export function createItemOnList(name: string, shopId?: string): string {
   const id = doc(col('items')).id;
-  fire(setDoc(itemRef(id), newItem(name, Date.now(), uid, true)));
+  fire(setDoc(itemRef(id), { ...newItem(name, Date.now(), uid, true), shopIds: shopId ? [shopId] : [] }));
   return id;
 }
 
