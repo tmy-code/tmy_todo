@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { itemHref, subLine } from '../../shared/categories.ts';
 import { exactMatch, suggest } from '../../shared/search.ts';
-import { availableIn } from '../../shared/shop-view.ts';
 import type { Item } from '../../shared/types.ts';
 import { addToList, createItemOnList, deleteItem, undoAddToList } from '../data.ts';
 import { CategoryChip, ItemThumb } from '../components.tsx';
@@ -56,7 +55,7 @@ export function useQuickAddInput() {
 }
 
 /** The field at the bottom of the list: type, tap a suggestion, done. The best match sits nearest the thumb.
- *  In a shop's view (`shopId`), an article kept for other shops is made available in this one too, so it shows up here.
+ *  In a shop's view (`shopId`), the article added, new or not, is put in that shop.
  *  `children` sit under the field (the shop view's "Terminer les courses"). */
 export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: string; children?: ReactNode }) {
   const [text, setText] = useState('');
@@ -70,7 +69,7 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
     if (item.onList) {
       showToast(`${item.name} est déjà dans la liste`);
     } else {
-      const addShop = shopId && !availableIn(item, shopId) ? shopId : undefined;
+      const addShop = shopId && !item.shopIds.includes(shopId) ? shopId : undefined;
       addToList(item.id, addShop);
       showToast(`${item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(item.id, addShop) }, refine(item));
     }
@@ -79,7 +78,7 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
 
   function addNew() {
     const name = typed;
-    const id = createItemOnList(name);
+    const id = createItemOnList(name, shopId);
     showToast(`${name} ajouté`, { label: 'Annuler', run: () => deleteItem(id) }, refine({ id, kind: 'article' }));
     done();
   }
