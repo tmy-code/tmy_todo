@@ -1,10 +1,10 @@
+import { useState } from 'react';
 import { EVERYONE, forWhomOptions } from '../../shared/for-whom.ts';
 import { todayKey } from '../../shared/priority.ts';
 import { aislePickerShops, setAisleFor } from '../../shared/shop-aisles.ts';
 import type { ItemFields, ShopKind } from '../../shared/types.ts';
-import { ChoiceChips, Field } from '../components.tsx';
+import { Field, MultiSelect } from '../components.tsx';
 import { createShop, useData, writeContext } from '../data.ts';
-import { Icon } from '../icons.tsx';
 
 /** The form state the shared field blocks read and write. */
 export interface FieldsProps {
@@ -18,59 +18,68 @@ export function ForWhomField({ fields, set }: FieldsProps) {
   const { household } = useData();
   const choices = forWhomOptions(household, writeContext().uid);
   return (
-    <div className="field">
-      <span className="field-label">Pour qui</span>
-      <ChoiceChips
-        label="Pour qui"
-        options={choices}
+    <Field label="Pour qui" hint="Gardé pour la prochaine fois.">
+      <select
         // A person removed from the household since: the article is shown as for everyone.
-        value={[choices.some((o) => o.value === fields.forWhom) ? (fields.forWhom as string) : EVERYONE]}
-        onChange={(v) => set('forWhom', v[0] && v[0] !== EVERYONE ? v[0] : null)}
-      />
-      <span className="field-hint">Gardé pour la prochaine fois.</span>
-    </div>
+        value={choices.some((o) => o.value === fields.forWhom) ? (fields.forWhom as string) : EVERYONE}
+        onChange={(e) => set('forWhom', e.target.value === EVERYONE ? null : e.target.value)}
+      >
+        {choices.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }
 
-/** Urgent, the quick days, the date and "Effacer la date". */
+/** Urgent or not, then the due date: none, today, or a date chosen in its own field. */
 export function PriorityFields({ fields, set }: FieldsProps) {
-  const today = new Date();
-  const quickDays = [
-    { value: todayKey(today), label: 'Aujourd’hui' },
-    { value: todayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)), label: 'Demain' },
-  ];
+  // Keeps the date field open while it is empty or being typed.
+  const [otherDate, setOtherDate] = useState(false);
+  const today = todayKey();
+  const other = otherDate || (fields.dueDate !== null && fields.dueDate !== today);
   return (
     <>
-      <div className="field">
-        <span className="field-label">Priorité</span>
-        <div className="choice-chips">
-          <button type="button" className="choice-chip" aria-pressed={fields.urgent} onClick={() => set('urgent', !fields.urgent)}>
-            {fields.urgent ? <Icon name="check" /> : null}
-            Urgent
-          </button>
-        </div>
-        <span className="field-hint">Les articles urgents passent en tête de leur rayon.</span>
-      </div>
-
-      <div className="field">
-        <span className="field-label">À acheter avant le</span>
-        <ChoiceChips label="Échéance rapide" options={quickDays} value={quickDays.filter((d) => d.value === fields.dueDate).map((d) => d.value)} onChange={(v) => set('dueDate', v[0] ?? null)} />
-      </div>
-      <Field label="Autre date" hint="Facultatif. Effacée une fois l’article acheté.">
-        <input type="date" value={fields.dueDate ?? ''} onChange={(e) => set('dueDate', e.target.value || null)} />
+      <Field label="Priorité" hint="Les articles urgents passent en tête de leur rayon.">
+        <select value={fields.urgent ? 'urgent' : ''} onChange={(e) => set('urgent', e.target.value === 'urgent')}>
+          <option value="">Normale</option>
+          <option value="urgent">Urgent</option>
+        </select>
       </Field>
-      {fields.dueDate ? (
-        <div className="actions">
-          <button type="button" className="button button-small" onClick={() => set('dueDate', null)}>
-            Effacer la date
-          </button>
-        </div>
+
+      <Field label="Pour" hint="Facultatif. Effacée une fois l’article acheté.">
+        <select
+          value={other ? 'other' : (fields.dueDate ?? '')}
+          onChange={(e) => {
+            const picked = e.target.value;
+            setOtherDate(picked === 'other');
+            if (picked !== 'other') set('dueDate', picked || null);
+          }}
+        >
+          <option value="">Pas de date</option>
+          <option value={today}>Aujourd’hui</option>
+          <option value="other">Choisir date</option>
+        </select>
+      </Field>
+      {other ? (
+        <Field label="Date">
+          <input
+            type="date"
+            value={fields.dueDate ?? ''}
+            onChange={(e) => {
+              setOtherDate(true);
+              set('dueDate', e.target.value || null);
+            }}
+          />
+        </Field>
       ) : null}
     </>
   );
 }
 
-/** The shop chips and the "Nouveau magasin" sub-form. The sub-form's state lives in the screen (it counts as unsaved input). */
+/** The shop dropdown and the "Nouveau magasin" sub-form. The sub-form's state lives in the screen (it counts as unsaved input). */
 export function ShopFields({ fields, set, newShop, setNewShop }: FieldsProps & { newShop: NewShop; setNewShop: (next: NewShop) => void }) {
   const { shops } = useData();
   const shopOptions = shops.filter((s) => !s.archived || fields.shopIds.includes(s.id)).map((s) => ({ value: s.id, label: s.name }));
@@ -85,46 +94,47 @@ export function ShopFields({ fields, set, newShop, setNewShop }: FieldsProps & {
   return (
     <div className="field">
       <span className="field-label">Magasins</span>
-      <ChoiceChips label="Magasins" multiple options={shopOptions} value={fields.shopIds} onChange={(v) => set('shopIds', v)} />
-      <span className="field-hint">Sans magasin choisi, l’article apparaît dans tous les magasins.</span>
-      {newShop ? (
-        <div className="form">
-          <Field label="Nom du magasin">
-            <input
-              value={newShop.name}
-              onChange={(e) => setNewShop({ ...newShop, name: e.target.value })}
-              onKeyDown={(e) => {
-                // Enter adds the shop; it must not save the whole article.
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addShop();
-                }
-              }}
-              enterKeyHint="done"
-              autoComplete="off"
-            />
-          </Field>
-          <div className="segmented" role="group" aria-label="Type de magasin">
-            {(['store', 'online'] as const).map((kind) => (
-              <button key={kind} type="button" className={newShop.kind === kind ? 'on' : ''} aria-pressed={newShop.kind === kind} onClick={() => setNewShop({ ...newShop, kind })}>
-                {kind === 'store' ? 'Physique' : 'En ligne'}
+      <MultiSelect label="Magasins" empty="Tous les magasins" options={shopOptions} value={fields.shopIds} onChange={(v) => set('shopIds', v)}>
+        {newShop ? (
+          <div className="form">
+            <Field label="Nom du magasin">
+              <input
+                value={newShop.name}
+                onChange={(e) => setNewShop({ ...newShop, name: e.target.value })}
+                onKeyDown={(e) => {
+                  // Enter adds the shop; it must not save the whole article.
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addShop();
+                  }
+                }}
+                enterKeyHint="done"
+                autoComplete="off"
+              />
+            </Field>
+            <div className="segmented" role="group" aria-label="Type de magasin">
+              {(['store', 'online'] as const).map((kind) => (
+                <button key={kind} type="button" className={newShop.kind === kind ? 'on' : ''} aria-pressed={newShop.kind === kind} onClick={() => setNewShop({ ...newShop, kind })}>
+                  {kind === 'store' ? 'Physique' : 'En ligne'}
+                </button>
+              ))}
+            </div>
+            <div className="actions">
+              <button type="button" className="button" onClick={() => setNewShop(null)}>
+                Annuler
               </button>
-            ))}
+              <button type="button" className="button button-primary" disabled={newShop.name.trim() === ''} onClick={addShop}>
+                Ajouter ce magasin
+              </button>
+            </div>
           </div>
-          <div className="actions">
-            <button type="button" className="button" onClick={() => setNewShop(null)}>
-              Annuler
-            </button>
-            <button type="button" className="button button-primary" disabled={newShop.name.trim() === ''} onClick={addShop}>
-              Ajouter ce magasin
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button type="button" className="button" onClick={() => setNewShop({ name: '', kind: 'store' })}>
-          Nouveau magasin
-        </button>
-      )}
+        ) : (
+          <button type="button" className="button" onClick={() => setNewShop({ name: '', kind: 'store' })}>
+            Nouveau magasin
+          </button>
+        )}
+      </MultiSelect>
+      <span className="field-hint">Sans magasin choisi, l’article apparaît dans tous les magasins.</span>
     </div>
   );
 }
@@ -136,15 +146,16 @@ export function AisleFields({ fields, set }: FieldsProps) {
   return (
     <>
       {pickerShops.map((shop) => (
-        <div className="field" key={shop.id}>
-          <span className="field-label">Rayon chez {shop.name}</span>
-          <ChoiceChips
-            label={`Rayon chez ${shop.name}`}
-            options={shop.aisles.map((a) => ({ value: a.id, label: a.name }))}
-            value={fields.aisleByShop[shop.id] ? [fields.aisleByShop[shop.id]!] : []}
-            onChange={(v) => set('aisleByShop', setAisleFor(fields.aisleByShop, shop.id, v[0] ?? null))}
-          />
-        </div>
+        <Field key={shop.id} label={`Rayon chez ${shop.name}`}>
+          <select value={fields.aisleByShop[shop.id] ?? ''} onChange={(e) => set('aisleByShop', setAisleFor(fields.aisleByShop, shop.id, e.target.value || null))}>
+            <option value="">Aucun rayon</option>
+            {shop.aisles.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </Field>
       ))}
       {pickerShops.length === 0 ? (
         <span className="field-hint">

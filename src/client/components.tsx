@@ -350,6 +350,37 @@ export function ChoiceChips<T extends string>({
   );
 }
 
+/** A dropdown for several choices: closed, it reads like a select and lists what is chosen. `children` go under the choices. */
+export function MultiSelect<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  empty,
+  children,
+}: {
+  options: { value: T; label: string }[];
+  value: T[];
+  onChange: (next: T[]) => void;
+  label: string;
+  empty: string;
+  children?: ReactNode;
+}) {
+  const chosen = options.filter((o) => value.includes(o.value)).map((o) => o.label).join(', ') || empty;
+  return (
+    <details className="multi-select">
+      <summary aria-label={`${label} : ${chosen}`}>
+        <span>{chosen}</span>
+        <Icon name="chevron" />
+      </summary>
+      <div className="multi-select-panel">
+        <ChoiceChips label={label} multiple options={options} value={value} onChange={onChange} />
+        {children}
+      </div>
+    </details>
+  );
+}
+
 export function NotFound({ task = false }: { task?: boolean }) {
   if (task) return (
     <Layout title="Tâche introuvable" back="/taches">

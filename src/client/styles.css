@@ -1105,6 +1105,58 @@ h2.section-title {
   font-weight: 600;
 }
 
+/* Several choices folded into one field that looks like a select. */
+.multi-select summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 4px 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 1.05rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.multi-select summary::-webkit-details-marker {
+  display: none;
+}
+
+.multi-select summary span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.multi-select summary .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  transform: rotate(90deg);
+}
+
+.multi-select[open] summary .icon {
+  transform: rotate(-90deg);
+}
+
+.multi-select-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--elevated);
+}
+
+.multi-select-panel > .form {
+  align-self: stretch;
+}
+
 .group-title {
   margin: 20px 0 8px;
   font-size: 0.95rem;
