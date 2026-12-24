@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { initAndroidApp, isAndroidApp } from './native.ts';
+import { initScroll } from './router.ts';
 import { initUpdater } from './updater/store.ts';
 import './tokens.css';
 import './styles.css';
@@ -15,6 +16,8 @@ if (isAndroidApp) initUpdater();
 const TYPED = 'textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=file], [type=range], [type=color])';
 document.addEventListener('focusin', (e) => document.body.classList.toggle('typing', e.target instanceof Element && e.target.matches(TYPED)));
 document.addEventListener('focusout', () => document.body.classList.remove('typing'));
+
+initScroll();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

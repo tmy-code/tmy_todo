@@ -49,7 +49,7 @@ export function PriorityFields({ fields, set }: FieldsProps) {
         </select>
       </Field>
 
-      <Field label="Pour" hint="Facultatif. Effacée une fois l’article acheté.">
+      <Field label="Pour quand" hint="Facultatif. Effacée une fois l’article acheté.">
         <select
           value={other ? 'other' : (fields.dueDate ?? '')}
           onChange={(e) => {

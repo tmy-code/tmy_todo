@@ -843,8 +843,8 @@ body:has(.save-fab) .toast-host {
     bottom: 0;
   }
 
-  .shop-grid {
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  .shop-row-picker {
+    flex-wrap: wrap;
   }
 }
 
@@ -873,19 +873,21 @@ h2.section-title {
   margin: 0;
 }
 
-/* "Je suis à…": one button per shop. */
-.shop-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+/* One button per shop on a single line, up to the screen's edges: a card cut off there shows that the line scrolls. */
+.shop-row-picker {
+  display: flex;
   gap: 8px;
-  margin: 0 0 24px;
-  padding: 0;
+  margin: 0 -16px 20px;
+  padding: 4px 16px;
+  overflow-x: auto;
   list-style: none;
 }
 
-/* A grid item never grows wider than its column, so a long shop name stays inside its card instead of overflowing. */
-.shop-grid > li {
-  min-width: 0;
+/* As wide as its text within limits, so a very long shop name stays inside its card. */
+.shop-row-picker > li {
+  flex: none;
+  min-width: 128px;
+  max-width: 200px;
 }
 
 /* One line each: a long shop name ends with "…" so every card of a row keeps the same height. */
