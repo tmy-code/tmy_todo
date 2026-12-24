@@ -144,9 +144,10 @@ function SyncBadge() {
   if (sync.tone === 'offline') label = waiting > 0 ? `Hors ligne · ${waiting} en attente` : 'Hors ligne';
   else if (sync.tone === 'syncing') label = 'Synchronisation…';
   else label = 'Synchronisé';
-  // Always spelled out: a lone tick did not say what it meant.
+  // Always spelled out: a lone tick did not say what it meant. Colour only when something is wrong (offline).
   return (
     <span className={`sync sync-${sync.tone}`} role="status">
+      {sync.tone === 'offline' ? null : <Icon name={sync.tone === 'syncing' ? 'sync' : 'check'} />}
       {label}
     </span>
   );
@@ -310,7 +311,7 @@ export function DateSelect({ label, dateLabel = 'Date', hint, quickDays, value, 
   );
 }
 
-/** The item's thumbnail, or an empty frame so rows keep their alignment. */
+/** The item's photo, or a category's icon. Nothing for an article without a photo: its name takes the room. */
 export function ItemThumb({ item }: { item: Pick<Item, 'thumb'> & { kind?: ItemKind } }) {
   if (item.kind === 'category') {
     return (
@@ -319,12 +320,7 @@ export function ItemThumb({ item }: { item: Pick<Item, 'thumb'> & { kind?: ItemK
       </span>
     );
   }
-  if (item.thumb) return <img className="thumb" src={item.thumb} alt="" loading="lazy" />;
-  return (
-    <span className="thumb thumb-empty" aria-hidden="true">
-      <Icon name="cart" />
-    </span>
-  );
+  return item.thumb ? <img className="thumb" src={item.thumb} alt="" loading="lazy" /> : null;
 }
 
 /** Marks a row that is a category, not an article. */

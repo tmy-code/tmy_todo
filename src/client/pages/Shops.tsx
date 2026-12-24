@@ -20,7 +20,8 @@ export function KindToggle({ value, onChange }: { value: ShopKind; onChange: (ki
 /** The shops, to add one or open one to set up its rayons. */
 export function Shops() {
   const { shops } = useData();
-  const [adding, setAdding] = useState(false);
+  // With no visible shop, the main thing to do here is to add one.
+  const [adding, setAdding] = useState(shops.every((s) => s.archived));
   const [name, setName] = useState('');
   const [kind, setKind] = useState<ShopKind>('store');
 

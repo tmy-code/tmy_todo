@@ -53,7 +53,7 @@ export function TripView({ tripId }: { tripId: string }) {
   if (trip === 'offline') {
     return (
       <Layout title="Sortie" back="/historique">
-        <p className="banner-error" role="alert">
+        <p className="banner banner-error" role="alert">
           Hors ligne. Réessaie une fois connecté.
         </p>
         <div className="actions">
