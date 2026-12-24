@@ -142,20 +142,26 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
           </ul>
         </>
       ) : null}
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          invite();
-        }}
-      >
-        <Field label="Inviter par adresse e-mail" error={invalidEmail ? 'Cette adresse ne semble pas valide.' : null}>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" inputMode="email" />
-        </Field>
-        <button type="submit" className="button button-primary" disabled={email.trim() === '' || invalidEmail}>
-          Inviter
-        </button>
-      </form>
+      <details className="more-details">
+        <summary>
+          <span>Inviter quelqu’un</span>
+          <Icon name="chevron" />
+        </summary>
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            invite();
+          }}
+        >
+          <Field label="Adresse e-mail" error={invalidEmail ? 'Cette adresse ne semble pas valide.' : null}>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" inputMode="email" />
+          </Field>
+          <button type="submit" className="button button-primary" disabled={email.trim() === '' || invalidEmail}>
+            Inviter
+          </button>
+        </form>
+      </details>
 
       <h3 className="group-title">Autres personnes</h3>
       {others.length > 0 ? (
@@ -170,26 +176,32 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
           ))}
         </ul>
       ) : null}
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (newPerson.trim() === '' || personError || full) return;
-          addOtherPerson(householdId, newPerson);
-          setNewPerson('');
-        }}
-      >
-        <Field
-          label="Ajouter une personne sans compte"
-          error={personError}
-          hint={full ? '10 personnes au maximum : retires-en une pour en ajouter une autre.' : 'Un enfant, par exemple : tu pourras lui destiner des articles.'}
+      <details className="more-details">
+        <summary>
+          <span>Ajouter une personne sans compte</span>
+          <Icon name="chevron" />
+        </summary>
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (newPerson.trim() === '' || personError || full) return;
+            addOtherPerson(householdId, newPerson);
+            setNewPerson('');
+          }}
         >
-          <input value={newPerson} onChange={(e) => setNewPerson(e.target.value)} autoComplete="off" maxLength={40} />
-        </Field>
-        <button type="submit" className="button" disabled={newPerson.trim() === '' || personError !== null || full}>
-          Ajouter
-        </button>
-      </form>
+          <Field
+            label="Prénom"
+            error={personError}
+            hint={full ? '10 personnes au maximum : retires-en une pour en ajouter une autre.' : 'Un enfant, par exemple : tu pourras lui destiner des articles.'}
+          >
+            <input value={newPerson} onChange={(e) => setNewPerson(e.target.value)} autoComplete="off" maxLength={40} />
+          </Field>
+          <button type="submit" className="button" disabled={newPerson.trim() === '' || personError !== null || full}>
+            Ajouter
+          </button>
+        </form>
+      </details>
 
       <h2 className="section-title">Courses</h2>
       <ul className="list">

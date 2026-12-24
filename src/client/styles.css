@@ -212,16 +212,17 @@ section {
   white-space: nowrap;
 }
 
-.sync-synced {
-  background: var(--success-bg);
-  border: 1px solid var(--success-border);
-  color: var(--success-text);
+.sync .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
+/* All is well: quiet. Only "Hors ligne" gets a colour. */
+.sync-synced,
 .sync-syncing {
-  background: var(--info-bg);
-  border: 1px solid var(--info-border);
-  color: var(--info-text);
+  color: var(--text-2);
+  font-weight: 400;
 }
 
 .sync-offline {
@@ -385,7 +386,7 @@ section {
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
-  color: var(--text-2);
+  color: var(--text);
   font: inherit;
   font-weight: 600;
   text-decoration: none;
@@ -1171,12 +1172,13 @@ h2.section-title {
   color: var(--text-2);
 }
 
-/* The rarely filled fields of the article form, folded. */
+/* Rarely used fields, folded: in the article form and in Réglages. */
 .more-details summary .item-sub {
   display: block;
 }
 
-.more-details > .form {
+.more-details > .form,
+.more-details > .inline-form {
   margin-top: 16px;
 }
 

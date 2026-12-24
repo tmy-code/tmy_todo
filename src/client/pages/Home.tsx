@@ -56,8 +56,13 @@ export function Home() {
 
   return (
     <Layout title="Courses" bottom={<QuickAdd items={items} />}>
-      {shopsOfKind(shops, 'store').length === 0 ? (
-        <p className="muted">Aucun magasin pour le moment. Ajoute-en un dans Réglages &gt; Magasins.</p>
+      {shops.every((s) => s.archived) ? (
+        <div className="empty">
+          <p>Ajoute les magasins où tu fais tes courses pour voir quoi acheter dans chacun.</p>
+          <button type="button" className="button" onClick={() => navigate('/magasins')}>
+            <Icon name="plus" /> Ajouter un magasin
+          </button>
+        </div>
       ) : null}
       {picker.length > 0 ? (
         <>
