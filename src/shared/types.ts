@@ -171,7 +171,7 @@ export interface Item {
   checkedShopId: string | null;
   /** Marked "Urgent": shown first. Missing in older documents (read as false). */
   urgent: boolean;
-  /** "À acheter avant le": a local date `YYYY-MM-DD`, or null. Missing in older documents (read as null). */
+  /** "Pour" (due date): a local date `YYYY-MM-DD`, or null. Missing in older documents (read as null). */
   dueDate: string | null;
   /** "Pour qui": a member uid or an `otherNames` id; null for everyone. Kept from one time on the list to the next.
    *  Missing in older documents (read as null). */

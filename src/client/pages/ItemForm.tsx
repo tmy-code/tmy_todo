@@ -3,7 +3,7 @@ import { categoriesOf, isCategory, knownCategoryIds } from '../../shared/categor
 import { MAX_CATEGORY_IDS } from '../../shared/limits.ts';
 import { sameAisleMap } from '../../shared/shop-aisles.ts';
 import type { ItemFields } from '../../shared/types.ts';
-import { ChoiceChips, confirmDelete, Field, FormError, ItemThumb, Layout, NotFound, SaveButton } from '../components.tsx';
+import { confirmDelete, Field, FormError, ItemThumb, Layout, MultiSelect, NotFound, SaveButton } from '../components.tsx';
 import { addToList, deleteItem, loadPhoto, removeFromList, restoreItem, saveItem, undoAddToList, useData, type PhotoChange } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { setLeaveGuard, pickPhoto } from '../native.ts';
@@ -170,6 +170,12 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
           />
         </Field>
 
+        <ShopFields fields={fields} set={set} newShop={newShop} setNewShop={setNewShop} />
+        <AisleFields fields={fields} set={set} />
+        <Field label="Quantité" hint="Par exemple « 2 × 500 g »">
+          <input value={fields.quantity} onChange={(e) => set('quantity', e.target.value)} autoComplete="off" />
+        </Field>
+        <PriorityFields fields={fields} set={set} />
         <ForWhomField fields={fields} set={set} />
 
         <div className="field">
@@ -221,14 +227,6 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
         <Field label="Marque">
           <input value={fields.brand} onChange={(e) => set('brand', e.target.value)} autoComplete="off" />
         </Field>
-        <Field label="Quantité" hint="Par exemple « 2 × 500 g »">
-          <input value={fields.quantity} onChange={(e) => set('quantity', e.target.value)} autoComplete="off" />
-        </Field>
-
-        <PriorityFields fields={fields} set={set} />
-        <ShopFields fields={fields} set={set} newShop={newShop} setNewShop={setNewShop} />
-        <AisleFields fields={fields} set={set} />
-
         <Field label="Note" hint="Ce qui compte à l’achat, par ex. « pas trop coulant »">
           <textarea value={fields.note} onChange={(e) => set('note', e.target.value)} rows={3} />
         </Field>
@@ -236,9 +234,9 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
         <div className="field">
           <span className="field-label">Catégories</span>
           {categories.length > 0 ? (
-            <ChoiceChips
+            <MultiSelect
               label="Catégories"
-              multiple
+              empty="Aucune catégorie"
               options={categories.map((c) => ({ value: c.id, label: c.name }))}
               value={categoryIds}
               onChange={(v) => setCategoryIds(v.length > MAX_CATEGORY_IDS ? categoryIds : v)}
