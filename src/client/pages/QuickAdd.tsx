@@ -5,6 +5,7 @@ import type { Item } from '../../shared/types.ts';
 import { addToList, createItemOnList, deleteItem, undoAddToList } from '../data.ts';
 import { CategoryChip, ItemThumb } from '../components.tsx';
 import { showToast } from '../feedback.ts';
+import { Icon } from '../icons.tsx';
 import { navigate } from '../router.ts';
 
 /** The toast's second button: open the new line's form to add a brand, a quantity or a photo. */
@@ -56,9 +57,11 @@ export function useQuickAddInput() {
 
 /** The field at the bottom of the list: type, tap a suggestion, done. The best match sits nearest the thumb.
  *  In a shop's view (`shopId`), the article added, new or not, is put in that shop.
- *  `children` sit under the field (the shop view's "Terminer les courses"). */
+ *  With `children` (the shop view's "Terminer les courses") the panel rests on one line: a "+" that opens the field, then them. */
 export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: string; children?: ReactNode }) {
   const [text, setText] = useState('');
+  const [open, setOpen] = useState(!children);
+  const closedByButton = useRef(false);
   const input = useQuickAddInput();
   const offset = useKeyboardOffset();
   const suggestions = suggest(items, text);
@@ -102,6 +105,28 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
     else addExisting(best);
   }
 
+  function close() {
+    // Removing a focused field fires no blur, and the menu bar would stay hidden.
+    input.current?.blur();
+    closedByButton.current = true;
+    setText('');
+    setOpen(false);
+  }
+
+  if (!open) {
+    return (
+      <div className="quick-add quick-add-row">
+        <button type="button" className="icon-button quick-add-open" autoFocus={closedByButton.current} aria-label="Ajouter un article" onClick={() => {
+          closedByButton.current = false;
+          setOpen(true);
+        }}>
+          <Icon name="plus" />
+        </button>
+        {children}
+      </div>
+    );
+  }
+
   return (
     <form className="quick-add" onSubmit={submit} style={offset > 0 ? { transform: `translateY(-${offset}px)` } : undefined}>
       {typed !== '' ? (
@@ -128,21 +153,31 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
           ))}
         </ul>
       ) : null}
-      <input
-        ref={input}
-        id="item-quick-add"
-        type="text"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onFocus={() => document.body.classList.add('quick-add-focused')}
-        onBlur={() => document.body.classList.remove('quick-add-focused')}
-        enterKeyHint="done"
-        autoComplete="off"
-        autoCapitalize="sentences"
-        aria-label="Ajouter un article"
-        placeholder="Ajouter un article"
-      />
-      {children ? <div className="quick-add-extra">{children}</div> : null}
+      <div className="quick-add-row">
+        <input
+          ref={input}
+          autoFocus={!!children}
+          id="item-quick-add"
+          type="text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onFocus={() => document.body.classList.add('quick-add-focused')}
+          onBlur={() => {
+            document.body.classList.remove('quick-add-focused');
+            if (children && typed === '') setOpen(false);
+          }}
+          enterKeyHint="done"
+          autoComplete="off"
+          autoCapitalize="sentences"
+          aria-label="Ajouter un article"
+          placeholder="Ajouter un article"
+        />
+        {children ? (
+          <button type="button" className="icon-button" aria-label="Fermer l’ajout" onMouseDown={keepFocus} onClick={close}>
+            <Icon name="close" />
+          </button>
+        ) : null}
+      </div>
     </form>
   );
 }

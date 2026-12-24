@@ -5,7 +5,7 @@ import { slotEquals } from '../../shared/task-actions.ts';
 import { calendarStatus, visibleTasks, type CalendarStatus } from '../../shared/task-view.ts';
 import type { ScopedTask, TaskFields } from '../../shared/types.ts';
 import { useCalendarAuth } from '../calendar/auth.ts';
-import { ChoiceChips, Field, FormError, Layout, Loading, NotFound, SaveButton } from '../components.tsx';
+import { DateSelect, Field, FormError, Layout, Loading, NotFound, SaveButton } from '../components.tsx';
 import { useData, writeContext } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
@@ -88,6 +88,8 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
   const [error, setError] = useState<string | null>(null);
   const title = useRef<HTMLInputElement>(null);
   const deleted = useRef(false);
+  // The time and duration come back when the date is emptied, then chosen again.
+  const lastSlot = useRef(before?.slot ?? null);
   const today = useToday();
   const { uid } = writeContext();
   const { slot } = fields;
@@ -105,8 +107,12 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
   if (deleted.current) return null;
   if (missing && !dirty) return <NotFound task />;
 
-  function setDate(date: string) {
-    setFields({ ...fields, slot: date ? { date, time: slot?.time ?? null, durationMin: slot?.durationMin ?? 60 } : null });
+  const quickDays = [{ value: today, label: 'Aujourd’hui' }, { value: addDaysIso(today, 1), label: 'Demain' }];
+
+  function setDate(date: string | null) {
+    if (slot) lastSlot.current = slot;
+    const kept = lastSlot.current;
+    setFields({ ...fields, slot: date ? { date, time: kept?.time ?? null, durationMin: kept?.durationMin ?? 60 } : null });
   }
 
   function save(event: FormEvent) {
@@ -181,47 +187,35 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
           </div>
         ) : null}
         {!personal ? (
-          <div className="field">
-            <h2 className="field-label">Qui</h2>
-            <ChoiceChips
-              label="Qui"
-              options={assignees}
-              value={[fields.claimedBy ?? '']}
-              onChange={([next]) => setFields({ ...fields, claimedBy: next || null })}
-            />
-          </div>
+          <Field label="Qui">
+            <select value={fields.claimedBy ?? ''} onChange={(e) => setFields({ ...fields, claimedBy: e.target.value || null })}>
+              {/* Someone who has left the household stays shown until another choice is made. */}
+              {fields.claimedBy && !assignees.some((o) => o.value === fields.claimedBy) ? <option value={fields.claimedBy}>Ancien membre</option> : null}
+              {assignees.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </Field>
         ) : null}
-        <div className="field">
-          <h2 className="field-label">Quand</h2>
-          <ChoiceChips
-            label="Planifier"
-            options={[{ value: today, label: 'Aujourd’hui' }, { value: addDaysIso(today, 1), label: 'Demain' }]}
-            value={slot ? [slot.date] : []}
-            onChange={(next) => setDate(next[0] ?? '')}
-          />
-        </div>
-        <div className="row task-slot">
-          <Field label="Date">
-            <input type="date" max="9999-12-31" value={slot?.date ?? ''} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-          <Field label="Heure" hint={slot ? 'Vide : toute la journée' : 'Choisis d’abord une date.'}>
-            <input
-              type="time"
-              value={slot?.time ?? ''}
-              disabled={!slot}
-              onChange={(e) => slot && setFields({ ...fields, slot: { ...slot, time: e.target.value || null } })}
-            />
-          </Field>
-        </div>
-        {slot?.time ? (
-          <div className="field">
-            <span className="field-label">Durée</span>
-            <ChoiceChips
-              label="Durée"
-              options={durationOptions(slot.durationMin)}
-              value={[String(slot.durationMin)]}
-              onChange={([next]) => next && setFields({ ...fields, slot: { ...slot, durationMin: Number(next) } })}
-            />
+        <DateSelect label="Quand" quickDays={quickDays} value={slot?.date ?? null} onChange={setDate} />
+        {slot ? (
+          <div className="row task-slot">
+            <Field label="Heure" hint={slot.time ? null : 'Vide : toute la journée'}>
+              <input type="time" value={slot.time ?? ''} onChange={(e) => setFields({ ...fields, slot: { ...slot, time: e.target.value || null } })} />
+            </Field>
+            {slot.time ? (
+              <Field label="Durée">
+                <select value={String(slot.durationMin)} onChange={(e) => setFields({ ...fields, slot: { ...slot, durationMin: Number(e.target.value) } })}>
+                  {durationOptions(slot.durationMin).map((d) => (
+                    <option key={d.value} value={d.value}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ) : null}
           </div>
         ) : null}
         {slot ? (
@@ -239,22 +233,10 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
                 : `Elle sera ajoutée à l’agenda « ${calendar.name} » dès qu’un téléphone connecté à Google sera en ligne.`}
           </p>
         ) : null}
-        {slot ? <button type="button" className="button" onClick={() => setDate('')}>Retirer du planning</button> : null}
-        <div className="field">
-          <h2 className="field-label">Où</h2>
-          <Field label="Lieu">
-            <input value={fields.place} maxLength={200} onChange={(e) => setFields({ ...fields, place: e.target.value })} />
-          </Field>
-        </div>
-        <div className="field">
-          <h2 className="field-label">Échéance</h2>
-          <Field label="À faire avant le">
-            <input type="date" max="9999-12-31" value={fields.dueDate ?? ''} onChange={(e) => setFields({ ...fields, dueDate: e.target.value || null })} />
-          </Field>
-          {fields.dueDate ? (
-            <button type="button" className="button" onClick={() => setFields({ ...fields, dueDate: null })}>Retirer l’échéance</button>
-          ) : null}
-        </div>
+        <Field label="Lieu">
+          <input value={fields.place} maxLength={200} onChange={(e) => setFields({ ...fields, place: e.target.value })} />
+        </Field>
+        <DateSelect label="À faire avant le" dateLabel="Date limite" quickDays={quickDays} value={fields.dueDate} onChange={(dueDate) => setFields({ ...fields, dueDate })} />
         {noteOpen ? (
           <Field label="Note">
             <textarea rows={3} maxLength={2000} value={fields.note} onChange={(e) => setFields({ ...fields, note: e.target.value })} />

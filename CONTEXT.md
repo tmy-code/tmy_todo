@@ -8,9 +8,9 @@ The app is in French; code uses the English names on the right. Use the French w
 | Tâche | `task` (`Task`) | A shared task for either household member or a personal task. |
 | « Pour moi seul », Perso | `scope: 'personal'`, `users/{uid}/tasks` | Only its creator sees it in the app. Planned tasks go to their own agenda. |
 | Mon agenda perso | `users/{uid}.personalCalendar` | The member’s own agenda, chosen in Réglages and synced only from their phone. |
-| Quand, Planifier | `slot` | A date, optionally with a local time and duration. No time means all day. |
+| Quand | `slot` | A date, optionally with a local time and duration. No time means all day. |
 | Lieu | `place` | Free text for where to do the task. |
-| Échéance, À faire avant le | `dueDate` | A task deadline independent of its planned date. |
+| À faire avant le, En retard | `dueDate` | A task deadline independent of its planned date. « En retard » once it has passed. |
 | Qui | `claimedBy` | The member in charge of a task: « Personne », « Moi » (formerly the « Je m’en occupe » button) or the other member. |
 | Confier | `claimedBy` set by someone else | To give a task to the other member; they can be told. |
 | Notifications | `users/{uid}.notify`, `pushTokens` | What this member is told on their phones: « Tâche confiée », « Liste des courses modifiée » (ADR 0012). |
@@ -49,7 +49,8 @@ The app is in French; code uses the English names on the right. Use the French w
 | Autres personnes | `household.otherNames` | People of the household without an account (a child…), added in Réglages, who can be chosen in « Pour qui ». |
 | Terminer les courses | `finishShopping` | Takes the articles ticked in this shop off the list. |
 | Magasins (Courses) | shop picker | The home screen's buttons, on one line that scrolls sideways on a phone: one per shop with articles on the list (a shop with none is left out), physical shops first, then online shops, marked « En ligne ». |
-| Ajout rapide | quick add (`QuickAdd`) | The field at the bottom of the home screen. |
+| Ajout rapide | quick add (`QuickAdd`) | The field at the bottom of the home screen. In a shop it opens from the « + » next to « Terminer les courses ». |
 | Ajouter une tâche | `TaskQuickAdd`, `parseTask` | The field at the bottom of Tâches. It reads natural French (« demain 9h », « pendant 45 min », « avant vendredi », `@lieu`, `#perso`, `!moi`) into the task's fields; recognized words are highlighted and shown as chips that can be dismissed. |
 | Magasin non choisi | no shop (`shopIds` empty) | An article with no shop appears in every shop, under this heading. |
+| Plus de détails | `ItemForm` | The folded part of the article form: Photo, Marque, Note, Catégories, Références. Closed, it names what is filled. |
 | Photo | `thumb`, `photos/{itemId}` | A small thumbnail in the article, the full photo in its own document. |

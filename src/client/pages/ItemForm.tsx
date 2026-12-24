@@ -6,6 +6,7 @@ import type { ItemFields } from '../../shared/types.ts';
 import { confirmDelete, Field, FormError, ItemThumb, Layout, MultiSelect, NotFound, SaveButton } from '../components.tsx';
 import { addToList, deleteItem, loadPhoto, removeFromList, restoreItem, saveItem, undoAddToList, useData, type PhotoChange } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
+import { Icon } from '../icons.tsx';
 import { setLeaveGuard, pickPhoto } from '../native.ts';
 import { compressPhoto } from '../photo.ts';
 import { goBack } from '../router.ts';
@@ -16,6 +17,9 @@ import { ProductRefSection } from './ProductRefForm.tsx';
 type SavedPhoto = { status: 'none' } | { status: 'loading' } | { status: 'ready'; src: string } | { status: 'unavailable' };
 
 const EMPTY: ItemFields = { name: '', brand: '', quantity: '', note: '', aisleByShop: {}, shopIds: [], urgent: false, dueDate: null, forWhom: null };
+
+/** The article whose « Plus de détails » was left open, so coming back from one of its references shows them again. */
+let openDetailsOf: string | null = null;
 
 /** Creates an article (`itemId` null) or edits one: tapping an article anywhere opens this form. */
 export function ItemForm({ itemId }: { itemId: string | null }) {
@@ -31,6 +35,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [newShop, setNewShop] = useState<NewShop>(null);
+  const [detailsOpen, setDetailsOpen] = useState(itemId !== null && openDetailsOf === itemId);
   const categories = categoriesOf(items);
   const initialCategoryIds = item ? knownCategoryIds(item, items) : [];
   const [categoryIds, setCategoryIds] = useState<string[]>(initialCategoryIds);
@@ -83,6 +88,15 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
 
   const set = <K extends keyof ItemFields>(key: K, value: ItemFields[K]) => setFields((f) => ({ ...f, [key]: value }));
   const shownThumb = photo?.kind === 'set' ? photo.thumb : photo?.kind === 'remove' ? null : (item?.thumb ?? null);
+
+  // Named on the closed « Plus de détails », so nothing already noted is out of sight unannounced.
+  const filled = [
+    shownThumb ? 'photo' : '',
+    fields.brand.trim() ? 'marque' : '',
+    fields.note.trim() ? 'note' : '',
+    categoryIds.length > 0 ? 'catégories' : '',
+    item?.refs.length ? 'références' : '',
+  ].filter(Boolean);
 
   async function choosePhoto(source: 'camera' | 'gallery') {
     setError(null);
@@ -172,87 +186,105 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
 
         <ShopFields fields={fields} set={set} newShop={newShop} setNewShop={setNewShop} />
         <AisleFields fields={fields} set={set} />
-        <Field label="Quantité" hint="Par exemple « 2 × 500 g »">
-          <input value={fields.quantity} onChange={(e) => set('quantity', e.target.value)} autoComplete="off" />
+        <Field label="Quantité">
+          <input placeholder="Par ex. 2 × 500 g" value={fields.quantity} onChange={(e) => set('quantity', e.target.value)} autoComplete="off" />
         </Field>
         <PriorityFields fields={fields} set={set} />
         <ForWhomField fields={fields} set={set} />
 
-        <div className="field">
-          <span className="field-label">Photo</span>
-          {photo === undefined && savedPhoto.status === 'ready' ? <img className="photo-large" src={savedPhoto.src} alt={`Photo de ${fields.name || item?.name}`} /> : null}
-          {photo === undefined && savedPhoto.status === 'loading' ? <p className="photo-state">Chargement de la photo…</p> : null}
-          {photo === undefined && savedPhoto.status === 'unavailable' ? (
-            <>
-              {item?.thumb ? <img className="photo-large" src={item.thumb} alt={`Photo de ${fields.name || item.name}`} /> : null}
-              <p className="photo-state">Photo disponible une fois en ligne</p>
-            </>
-          ) : null}
-          {shownThumb && (photo !== undefined || savedPhoto.status === 'none') ? (
-            <div className="item-line">
-              <ItemThumb item={{ thumb: shownThumb }} />
-              <span className="muted">{photo?.kind === 'set' ? 'Nouvelle photo prête' : 'Photo enregistrée'}</span>
+        <details
+          className="more-details"
+          open={detailsOpen}
+          onToggle={(e) => {
+            setDetailsOpen(e.currentTarget.open);
+            if (itemId) openDetailsOf = e.currentTarget.open ? itemId : null;
+          }}
+        >
+          <summary>
+            <span>
+              Plus de détails
+              <span className="item-sub">{filled.length > 0 ? `Rempli : ${filled.join(', ')}` : 'Photo, marque, note, catégories, références'}</span>
+            </span>
+            <Icon name="chevron" />
+          </summary>
+          <div className="form">
+            <div className="field">
+              <span className="field-label">Photo</span>
+              {photo === undefined && savedPhoto.status === 'ready' ? <img className="photo-large" src={savedPhoto.src} alt={`Photo de ${fields.name || item?.name}`} /> : null}
+              {photo === undefined && savedPhoto.status === 'loading' ? <p className="photo-state">Chargement de la photo…</p> : null}
+              {photo === undefined && savedPhoto.status === 'unavailable' ? (
+                <>
+                  {item?.thumb ? <img className="photo-large" src={item.thumb} alt={`Photo de ${fields.name || item.name}`} /> : null}
+                  <p className="photo-state">Photo disponible une fois en ligne</p>
+                </>
+              ) : null}
+              {shownThumb && (photo !== undefined || savedPhoto.status === 'none') ? (
+                <div className="item-line">
+                  <ItemThumb item={{ thumb: shownThumb }} />
+                  <span className="muted">{photo?.kind === 'set' ? 'Nouvelle photo prête' : 'Photo enregistrée'}</span>
+                </div>
+              ) : null}
+              {preparing ? <p className="muted loading">Préparation de la photo…</p> : null}
+              <div className="actions">
+                {!shownThumb || replacing ? (
+                  <>
+                    <button type="button" className="button" disabled={preparing} onClick={() => void choosePhoto('camera')}>
+                      Prendre une photo
+                    </button>
+                    <button type="button" className="button" disabled={preparing} onClick={() => void choosePhoto('gallery')}>
+                      Choisir une photo
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="button" onClick={() => setReplacing(true)}>
+                      Remplacer
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-danger"
+                      onClick={() => {
+                        setPhoto(item && item.photoVersion > 0 ? { kind: 'remove' } : undefined);
+                      }}
+                    >
+                      Retirer
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-          ) : null}
-          {preparing ? <p className="muted loading">Préparation de la photo…</p> : null}
-          <div className="actions">
-            {!shownThumb || replacing ? (
-              <>
-                <button type="button" className="button" disabled={preparing} onClick={() => void choosePhoto('camera')}>
-                  Prendre une photo
-                </button>
-                <button type="button" className="button" disabled={preparing} onClick={() => void choosePhoto('gallery')}>
-                  Choisir une photo
-                </button>
-              </>
+
+            <Field label="Marque">
+              <input value={fields.brand} onChange={(e) => set('brand', e.target.value)} autoComplete="off" />
+            </Field>
+            <Field label="Note" hint="Ce qui compte à l’achat, par ex. « pas trop coulant »">
+              <textarea value={fields.note} onChange={(e) => set('note', e.target.value)} rows={3} />
+            </Field>
+
+            <div className="field">
+              <span className="field-label">Catégories</span>
+              {categories.length > 0 ? (
+                <MultiSelect
+                  label="Catégories"
+                  empty="Aucune catégorie"
+                  options={categories.map((c) => ({ value: c.id, label: c.name }))}
+                  value={categoryIds}
+                  onChange={(v) => setCategoryIds(v.length > MAX_CATEGORY_IDS ? categoryIds : v)}
+                />
+              ) : (
+                <span className="field-hint">Crée une catégorie dans Articles &gt; Catégories.</span>
+              )}
+            </div>
+
+            {item ? (
+              <ProductRefSection item={item} />
             ) : (
-              <>
-                <button type="button" className="button" onClick={() => setReplacing(true)}>
-                  Remplacer
-                </button>
-                <button
-                  type="button"
-                  className="button button-danger"
-                  onClick={() => {
-                    setPhoto(item && item.photoVersion > 0 ? { kind: 'remove' } : undefined);
-                  }}
-                >
-                  Retirer
-                </button>
-              </>
+              <span className="field-hint">Enregistre l’article pour noter ses références.</span>
             )}
           </div>
-        </div>
-
-        <Field label="Marque">
-          <input value={fields.brand} onChange={(e) => set('brand', e.target.value)} autoComplete="off" />
-        </Field>
-        <Field label="Note" hint="Ce qui compte à l’achat, par ex. « pas trop coulant »">
-          <textarea value={fields.note} onChange={(e) => set('note', e.target.value)} rows={3} />
-        </Field>
-
-        <div className="field">
-          <span className="field-label">Catégories</span>
-          {categories.length > 0 ? (
-            <MultiSelect
-              label="Catégories"
-              empty="Aucune catégorie"
-              options={categories.map((c) => ({ value: c.id, label: c.name }))}
-              value={categoryIds}
-              onChange={(v) => setCategoryIds(v.length > MAX_CATEGORY_IDS ? categoryIds : v)}
-            />
-          ) : (
-            <span className="field-hint">Crée une catégorie dans Articles &gt; Catégories.</span>
-          )}
-        </div>
+        </details>
 
         <SaveButton disabled={preparing} />
-
-        {item ? (
-          <ProductRefSection item={item} />
-        ) : (
-          <span className="field-hint">Enregistre l’article pour noter ses références.</span>
-        )}
 
         {itemId ? (
           <div className="danger-zone">

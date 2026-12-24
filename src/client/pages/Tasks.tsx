@@ -69,8 +69,8 @@ function TaskRows({ rows, today }: { rows: ScopedTask[]; today: string }) {
                 {personal || task.claimedBy || overdue || waiting ? (
                   <span className="chip-row">
                     {personal ? <span className="chip chip-for"><Icon name="user" /> Perso</span> : null}
-                    {!personal && task.claimedBy ? <span className="chip chip-by">{claimLabel(task, uid, data.household?.memberNames ?? {})}</span> : null}
-                    {overdue ? <span className="chip chip-due-soon"><Icon name="calendar" /> Échéance passée</span> : null}
+                    {!personal && task.claimedBy ? <span className="chip chip-neutral chip-wrap">{claimLabel(task, uid, data.household?.memberNames ?? {})}</span> : null}
+                    {overdue ? <span className="chip chip-due-late"><Icon name="calendar" /> En retard</span> : null}
                     {waiting ? <span className="chip chip-calendar"><Icon name="sync" /> Agenda en attente</span> : null}
                   </span>
                 ) : null}

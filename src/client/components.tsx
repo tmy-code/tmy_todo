@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { forWhomLabel } from '../shared/for-whom.ts';
 import { dueLabel, todayKey } from '../shared/priority.ts';
 import type { Item, ItemKind } from '../shared/types.ts';
@@ -258,6 +258,55 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
       {children}
       {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
     </label>
+  );
+}
+
+/** A date picked from a dropdown: none, a quick day, or a date chosen in its own field (`dateLabel`). */
+export function DateSelect({ label, dateLabel = 'Date', hint, quickDays, value, onChange }: {
+  label: string;
+  dateLabel?: string;
+  hint?: ReactNode;
+  quickDays: { value: string; label: string }[];
+  value: string | null;
+  onChange: (date: string | null) => void;
+}) {
+  // Keeps the date field open while it is empty or being typed.
+  const [otherDate, setOtherDate] = useState(false);
+  const other = otherDate || (value !== null && !quickDays.some((d) => d.value === value));
+  return (
+    <>
+      <Field label={label} hint={hint}>
+        <select
+          value={other ? 'other' : (value ?? '')}
+          onChange={(e) => {
+            const picked = e.target.value;
+            setOtherDate(picked === 'other');
+            if (picked !== 'other') onChange(picked || null);
+          }}
+        >
+          <option value="">Pas de date</option>
+          {quickDays.map((d) => (
+            <option key={d.value} value={d.value}>
+              {d.label}
+            </option>
+          ))}
+          <option value="other">Choisir date</option>
+        </select>
+      </Field>
+      {other ? (
+        <Field label={dateLabel}>
+          <input
+            type="date"
+            max="9999-12-31"
+            value={value ?? ''}
+            onChange={(e) => {
+              setOtherDate(true);
+              onChange(e.target.value || null);
+            }}
+          />
+        </Field>
+      ) : null}
+    </>
   );
 }
 
