@@ -1,9 +1,8 @@
-import { useState } from 'react';
 import { EVERYONE, forWhomOptions } from '../../shared/for-whom.ts';
 import { todayKey } from '../../shared/priority.ts';
 import { aislePickerShops, setAisleFor } from '../../shared/shop-aisles.ts';
 import type { ItemFields, ShopKind } from '../../shared/types.ts';
-import { Field, MultiSelect } from '../components.tsx';
+import { DateSelect, Field, MultiSelect } from '../components.tsx';
 import { createShop, useData, writeContext } from '../data.ts';
 
 /** The form state the shared field blocks read and write. */
@@ -18,7 +17,7 @@ export function ForWhomField({ fields, set }: FieldsProps) {
   const { household } = useData();
   const choices = forWhomOptions(household, writeContext().uid);
   return (
-    <Field label="Pour qui" hint="Gardé pour la prochaine fois.">
+    <Field label="Pour qui" hint={fields.forWhom ? 'Gardé pour la prochaine fois.' : null}>
       <select
         // A person removed from the household since: the article is shown as for everyone.
         value={choices.some((o) => o.value === fields.forWhom) ? (fields.forWhom as string) : EVERYONE}
@@ -36,45 +35,22 @@ export function ForWhomField({ fields, set }: FieldsProps) {
 
 /** Urgent or not, then the due date: none, today, or a date chosen in its own field. */
 export function PriorityFields({ fields, set }: FieldsProps) {
-  // Keeps the date field open while it is empty or being typed.
-  const [otherDate, setOtherDate] = useState(false);
-  const today = todayKey();
-  const other = otherDate || (fields.dueDate !== null && fields.dueDate !== today);
   return (
     <>
-      <Field label="Priorité" hint="Les articles urgents passent en tête de leur rayon.">
+      <Field label="Priorité" hint={fields.urgent ? 'Les articles urgents passent en tête de leur rayon.' : null}>
         <select value={fields.urgent ? 'urgent' : ''} onChange={(e) => set('urgent', e.target.value === 'urgent')}>
           <option value="">Normale</option>
           <option value="urgent">Urgent</option>
         </select>
       </Field>
 
-      <Field label="Pour quand" hint="Facultatif. Effacée une fois l’article acheté.">
-        <select
-          value={other ? 'other' : (fields.dueDate ?? '')}
-          onChange={(e) => {
-            const picked = e.target.value;
-            setOtherDate(picked === 'other');
-            if (picked !== 'other') set('dueDate', picked || null);
-          }}
-        >
-          <option value="">Pas de date</option>
-          <option value={today}>Aujourd’hui</option>
-          <option value="other">Choisir date</option>
-        </select>
-      </Field>
-      {other ? (
-        <Field label="Date">
-          <input
-            type="date"
-            value={fields.dueDate ?? ''}
-            onChange={(e) => {
-              setOtherDate(true);
-              set('dueDate', e.target.value || null);
-            }}
-          />
-        </Field>
-      ) : null}
+      <DateSelect
+        label="Pour quand"
+        hint={fields.dueDate ? 'Effacée une fois l’article acheté.' : null}
+        quickDays={[{ value: todayKey(), label: 'Aujourd’hui' }]}
+        value={fields.dueDate}
+        onChange={(date) => set('dueDate', date)}
+      />
     </>
   );
 }
@@ -134,7 +110,6 @@ export function ShopFields({ fields, set, newShop, setNewShop }: FieldsProps & {
           </button>
         )}
       </MultiSelect>
-      <span className="field-hint">Sans magasin choisi, l’article apparaît dans tous les magasins.</span>
     </div>
   );
 }

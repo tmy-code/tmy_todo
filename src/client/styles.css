@@ -1108,7 +1108,8 @@ h2.section-title {
 }
 
 /* Several choices folded into one field that looks like a select. */
-.multi-select summary {
+.multi-select summary,
+.more-details summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1123,23 +1124,27 @@ h2.section-title {
   list-style: none;
 }
 
-.multi-select summary::-webkit-details-marker {
+.multi-select summary::-webkit-details-marker,
+.more-details summary::-webkit-details-marker {
   display: none;
 }
 
-.multi-select summary span {
+.multi-select summary span,
+.more-details summary span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.multi-select summary .icon {
+.multi-select summary .icon,
+.more-details summary .icon {
   flex: none;
   width: 16px;
   height: 16px;
   transform: rotate(90deg);
 }
 
-.multi-select[open] summary .icon {
+.multi-select[open] summary .icon,
+.more-details[open] > summary .icon {
   transform: rotate(-90deg);
 }
 
@@ -1164,6 +1169,15 @@ h2.section-title {
   font-size: 0.95rem;
   font-weight: 600;
   color: var(--text-2);
+}
+
+/* The rarely filled fields of the article form, folded. */
+.more-details summary .item-sub {
+  display: block;
+}
+
+.more-details > .form {
+  margin-top: 16px;
 }
 
 /* A page with a quick-add bar fills the screen, so the bar sits right above the menu even when the list is short. */
@@ -1306,17 +1320,15 @@ h2.section-title {
   margin: 6px 0 0;
 }
 
-.quick-add-extra {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
+/* In a shop: "+" and "Terminer les courses" on one line, so the list keeps the screen. */
+.quick-add-open {
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
 
-.quick-add-extra .hint {
-  margin: 0 0 8px;
-  text-align: center;
-  color: var(--text-2);
-  font-size: 0.9rem;
+.quick-add-row > .button-block {
+  flex: 1;
+  width: auto;
 }
 
 .suggestions {
@@ -1448,7 +1460,8 @@ h2.section-title {
   cursor: pointer;
 }
 
-.chip-by {
+.chip-by,
+.chip-wrap {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -1665,12 +1678,6 @@ body:has(.quick-add) .toast-host {
   body.quick-add-focused #root:has(.quick-add) main {
     padding-bottom: 0;
   }
-
-  /* While typing, only the field and its suggestions stay above the keyboard. */
-  body.quick-add-focused .quick-add-extra {
-    display: none;
-  }
-
 }
 
 @media (min-width: 1000px) {
