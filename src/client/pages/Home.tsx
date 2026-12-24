@@ -15,14 +15,17 @@ function shopsOfKind(shops: Shop[], kind: Shop['kind']): Shop[] {
 }
 
 /** One button per shop, leading to its view, with the count of articles left to buy there. */
-function ShopGrid({ shops, left }: { shops: Shop[]; left: Record<string, number> }) {
+function ShopRow({ shops, left }: { shops: Shop[]; left: Record<string, number> }) {
   return (
-    <ul className="shop-grid">
+    <ul className="shop-row-picker">
       {shops.map((shop) => (
         <li key={shop.id}>
           <button type="button" className="button button-block shop-button" onClick={() => navigate(`/magasin/${shop.id}`)}>
             <span title={shop.name}>{shop.name}</span>
-            <span className="shop-count">{left[shop.id] ? formatCount(left[shop.id]!, 'article', 'articles') : 'Tout est coché'}</span>
+            <span className="shop-count">
+              {shop.kind === 'online' ? 'En ligne · ' : ''}
+              {left[shop.id] ? formatCount(left[shop.id]!, 'article', 'articles') : 'Tout est coché'}
+            </span>
           </button>
         </li>
       ))}
@@ -44,8 +47,7 @@ export function Home() {
   const checked = onList.filter((i) => i.checked);
   const names = household?.memberNames ?? {};
   const withItems = shopsWithItems(items, shops);
-  const stores = shopsOfKind(withItems, 'store');
-  const online = shopsOfKind(withItems, 'online');
+  const picker = [...shopsOfKind(withItems, 'store'), ...shopsOfKind(withItems, 'online')];
 
   function clearBought() {
     const { count, undo } = finishShopping(null);
@@ -57,16 +59,10 @@ export function Home() {
       {shopsOfKind(shops, 'store').length === 0 ? (
         <p className="muted">Aucun magasin pour le moment. Ajoute-en un dans Réglages &gt; Magasins.</p>
       ) : null}
-      {stores.length > 0 ? (
+      {picker.length > 0 ? (
         <>
-          <h2 className="section-title">Je suis à…</h2>
-          <ShopGrid shops={stores} left={left} />
-        </>
-      ) : null}
-      {online.length > 0 ? (
-        <>
-          <h2 className="section-title">À commander en ligne</h2>
-          <ShopGrid shops={online} left={left} />
+          <h2 className="section-title">Magasins</h2>
+          <ShopRow shops={picker} left={left} />
         </>
       ) : null}
 

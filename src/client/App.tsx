@@ -6,7 +6,7 @@ import { startData, stopData, useData } from './data.ts';
 import { configMissing } from './firebase.ts';
 import { findHousehold, type HouseholdLookup } from './household.ts';
 import { forgetPushToken, usePushRegistration } from './push.ts';
-import { navigate, useRoute } from './router.ts';
+import { navigate, useRoute, useRouteScroll } from './router.ts';
 import { CategoryForm } from './pages/CategoryForm.tsx';
 import { CategoryPicker } from './pages/CategoryPicker.tsx';
 import { HouseholdSetup } from './pages/HouseholdSetup.tsx';
@@ -169,6 +169,7 @@ function Routes({ user, householdId }: { user: User; householdId: string }) {
   const route = useRoute();
   // Keep the quick-add draft while visiting another screen, scoped to this account and household.
   const [taskDraft, setTaskDraft] = useState('');
+  useRouteScroll(route);
   useAutoUpdatePrompt(route);
   usePushRegistration();
   const [a, b, c, d] = route;

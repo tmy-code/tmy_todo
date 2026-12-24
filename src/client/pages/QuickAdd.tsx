@@ -95,14 +95,24 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (typed === '') return;
-    if (exact) addExisting(exact);
-    else addNew();
+    // The Enter key takes the nearest match: "be" adds Beurre, never a new article « be » (its own row does that).
+    const best = exact ?? suggestions[0];
+    if (!best) addNew();
+    else if (best.onList && !exact) showToast(`${best.name} est déjà dans la liste`);
+    else addExisting(best);
   }
 
   return (
     <form className="quick-add" onSubmit={submit} style={offset > 0 ? { transform: `translateY(-${offset}px)` } : undefined}>
       {typed !== '' ? (
         <ul className="suggestions" aria-label="Suggestions">
+          {!exact ? (
+            <li>
+              <button type="button" className="suggestion-main" onMouseDown={keepFocus} onClick={addNew}>
+                <span className="item-name">Ajouter « {typed} » (nouvel article)</span>
+              </button>
+            </li>
+          ) : null}
           {[...suggestions].reverse().map((item) => (
             <li key={item.id}>
               <button type="button" className="suggestion-main" disabled={item.onList} onMouseDown={keepFocus} onClick={() => addExisting(item)}>
@@ -116,13 +126,6 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
               </button>
             </li>
           ))}
-          {!exact ? (
-            <li>
-              <button type="button" className="suggestion-main" onMouseDown={keepFocus} onClick={addNew}>
-                <span className="item-name">Ajouter « {typed} » (nouvel article)</span>
-              </button>
-            </li>
-          ) : null}
         </ul>
       ) : null}
       <input
