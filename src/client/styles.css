@@ -1588,14 +1588,9 @@ h2.section-title {
   flex: 1;
 }
 
-/* A rename form inside a list row: the field takes the whole line, its buttons go below it. */
-.inline-form-stack {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.inline-form-stack .field {
-  flex-basis: 100%;
+/* Renaming a member: the field takes the whole row. */
+.members .inline-form {
+  flex: 1;
 }
 
 .version {

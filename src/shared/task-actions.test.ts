@@ -20,6 +20,8 @@ it('patches just the changed fields and leaves the revision alone for a deadline
   for (const change of [{ title: 'Autre' }, { place: 'Ici' }, { note: 'Texte' }, { slot }]) {
     expect(editWrite(task, { ...task, ...change }, 2, 'u2')).toEqual({ patch: { ...change, updatedAt: 2, updatedBy: 'u2' }, bumpRev: true });
   }
+  // The form saves itself while the title is being retyped.
+  expect(editWrite(task, { ...task, title: ' ', note: 'Texte' }, 2, 'u2').patch).toEqual({ note: 'Texte', updatedAt: 2, updatedBy: 'u2' });
   expect(slotEquals(slot, { ...slot })).toBe(true);
   expect(slotEquals(slot, null)).toBe(false);
   expect(slotEquals(slot, { ...slot, durationMin: 30 })).toBe(false);

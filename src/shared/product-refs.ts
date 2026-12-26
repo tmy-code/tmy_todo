@@ -19,7 +19,7 @@ export function addRef(refs: ProductRef[], ref: ProductRef): ProductRef[] {
   return [...refs, ref];
 }
 
-export function updateRef(refs: ProductRef[], id: string, patch: Partial<Pick<ProductRef, 'name' | 'barcode' | 'opinion'>>): ProductRef[] {
+export function updateRef(refs: ProductRef[], id: string, patch: Partial<Omit<ProductRef, 'id'>>): ProductRef[] {
   return refs.map((r) => (r.id === id ? { ...r, ...patch } : r));
 }
 

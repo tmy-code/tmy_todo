@@ -4,6 +4,7 @@ import { MAX_REFS, REF_NAME_MAX } from '../../shared/limits.ts';
 import { catalogueName } from '../../shared/product-catalogue.ts';
 import { barcodeError, lastPurchase, normalizeBarcode, refShopIds, refsForChoice } from '../../shared/product-refs.ts';
 import type { Item, ProductRef, RefOpinion } from '../../shared/types.ts';
+import { useAutoSave } from '../auto-save.ts';
 import { ChoiceChips, confirmDelete, Field, GuardedLink, Layout, NotFound, SaveButton } from '../components.tsx';
 import { addProductRef, deleteProductRef, deletePurchase, recordPurchase, restoreProductRefs, updateProductRef, useData } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
@@ -96,7 +97,7 @@ export function ProductRefSection({ item }: { item: Item }) {
   );
 }
 
-/** Creates (`refId` 'nouvelle') or edits one product reference of an article, with its purchases. */
+/** Creates (`refId` 'nouvelle') or edits one product reference of an article, which saves itself, with its purchases. */
 export function ProductRefForm({ itemId, refId }: { itemId: string; refId: string }) {
   const { items, shops, household } = useData();
   const item = items.find((i) => i.id === itemId);
@@ -104,16 +105,20 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
   const creating = refId === 'nouvelle';
   const [name, setName] = useState(existing?.name ?? '');
   const [barcode, setBarcode] = useState(existing?.barcode ?? '');
+  // The barcode once typed or scanned: saved half-typed, 8 digits of 13 would pass for a real code.
+  const [doneBarcode, setDoneBarcode] = useState(barcode);
   const [opinion, setOpinion] = useState<RefOpinion>(existing?.opinion ?? null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
   // The name as typed now, read after the lookup's await so it never overwrites what was typed meanwhile.
   const nameNow = useRef(name);
   nameNow.current = name;
+  // The values last saved.
   const start = useRef({ name: existing?.name ?? '', barcode: existing?.barcode ?? '', opinion: existing?.opinion ?? null });
   const saved = useRef(false);
 
-  const dirty = !saved.current && (name !== start.current.name || barcode !== start.current.barcode || opinion !== start.current.opinion);
+  const bError = barcodeError(barcode);
+  const dirty = creating && !saved.current && (name !== start.current.name || barcode !== start.current.barcode || opinion !== start.current.opinion);
 
   useEffect(() => {
     if (!dirty) {
@@ -124,13 +129,28 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
     return () => setLeaveGuard(null);
   }, [dirty]);
 
+  useAutoSave(() => {
+    if (!existing || saved.current) return;
+    const was = start.current;
+    // An empty name or a wrong barcode is not saved: the old one stays.
+    const next = { name: name.trim() || was.name, barcode: bError ? was.barcode : normalizeBarcode(barcode), opinion };
+    const product = next.name !== was.name || next.barcode !== was.barcode;
+    if (!product && next.opinion === was.opinion) return;
+    updateProductRef(itemId, refId, {
+      ...(next.name !== was.name ? { name: next.name } : {}),
+      ...(next.barcode !== was.barcode ? { barcode: next.barcode } : {}),
+      ...(next.opinion !== was.opinion ? { opinion } : {}),
+    });
+    if (product && next.barcode !== '') rememberProduct(next.barcode, next.name, 'user');
+    start.current = next;
+  }, [name, doneBarcode, opinion]);
+
   if (!item) return saved.current ? null : <NotFound />;
   if (!creating && !existing) return saved.current ? null : <NotFound />;
   const back = `/article/${itemId}`;
   const full = creating && (item.refs ?? []).length >= MAX_REFS;
-  const bError = barcodeError(barcode);
 
-  function save() {
+  function create() {
     if (!item) return;
     if (name.trim() === '') {
       setNameError('Donne un nom à la référence.');
@@ -139,8 +159,7 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
     if (bError || full) return;
     saved.current = true;
     setLeaveGuard(null);
-    if (creating) addProductRef(itemId, { name, barcode, opinion }, false);
-    else updateProductRef(itemId, refId, { name, barcode, opinion });
+    addProductRef(itemId, { name, barcode, opinion }, false);
     if (normalizeBarcode(barcode) !== '') rememberProduct(barcode, name, 'user');
     goBack(back);
   }
@@ -167,6 +186,7 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
       }
       const clean = normalizeBarcode(code);
       setBarcode(clean);
+      setDoneBarcode(clean);
       if (nameNow.current.trim() === '') {
         const known = catalogueName(household?.products, clean);
         if (known) {
@@ -197,17 +217,18 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
   }
 
   function removePurchase(at: number) {
-    if (!item) return;
-    const before: ProductRef[] = item.refs;
+    if (!existing) return;
+    // Only the purchases go back: the name or barcode may have been saved since.
+    const { purchases } = existing;
     deletePurchase(itemId, refId, at);
-    showToast('Achat supprimé', { label: 'Annuler', run: () => restoreProductRefs(itemId, before) });
+    showToast('Achat supprimé', { label: 'Annuler', run: () => updateProductRef(itemId, refId, { purchases }) });
   }
 
   function notePurchase() {
-    if (!item) return;
-    const before: ProductRef[] = item.refs;
+    if (!existing) return;
+    const { purchases } = existing;
     recordPurchase(itemId, refId, null);
-    showToast('Achat noté', { label: 'Annuler', run: () => restoreProductRefs(itemId, before) });
+    showToast('Achat noté', { label: 'Annuler', run: () => updateProductRef(itemId, refId, { purchases }) });
   }
 
   const purchases = existing ? [...existing.purchases].sort((a, b) => b.at - a.at) : [];
@@ -218,12 +239,12 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          if (creating) create();
         }}
       >
         <p className="muted">{item.name}</p>
         {full ? <p className="banner banner-error">10 références au plus. Supprime-en une d’abord.</p> : null}
-        <Field label="Nom" error={nameError} hint={looking ? <span role="status">Recherche du produit…</span> : 'Par ex. « Marque Exemple 500 g »'}>
+        <Field label="Nom" error={existing && name.trim() === '' ? 'Donne un nom à la référence. En attendant, l’ancien est gardé.' : nameError} hint={looking ? <span role="status">Recherche du produit…</span> : 'Par ex. « Marque Exemple 500 g »'}>
           <input
             value={name}
             onChange={(e) => {
@@ -235,8 +256,8 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
             enterKeyHint="next"
           />
         </Field>
-        <Field label="Code-barres" error={barcode.trim() !== '' ? bError : null} hint="Facultatif. Les chiffres sous le code.">
-          <input value={barcode} onChange={(e) => setBarcode(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={20} />
+        <Field label="Code-barres" error={bError && existing ? `${bError} En attendant, l’ancien est gardé.` : bError} hint="Facultatif. Les chiffres sous le code.">
+          <input value={barcode} onChange={(e) => setBarcode(e.target.value)} onBlur={() => setDoneBarcode(barcode)} inputMode="numeric" autoComplete="off" maxLength={20} />
         </Field>
         {isAndroidApp ? (
           <div className="actions">
@@ -288,7 +309,7 @@ export function ProductRefForm({ itemId, refId }: { itemId: string; refId: strin
           </div>
         ) : null}
 
-        <SaveButton disabled={full || (barcode.trim() !== '' && bError !== null)} />
+        {creating ? <SaveButton disabled={full || (barcode.trim() !== '' && bError !== null)} /> : null}
 
         {existing ? (
           <div className="danger-zone">

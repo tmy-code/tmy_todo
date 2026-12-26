@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { categoriesOf, isCategory, knownCategoryIds } from '../../shared/categories.ts';
 import { MAX_CATEGORY_IDS } from '../../shared/limits.ts';
-import { sameAisleMap } from '../../shared/shop-aisles.ts';
+import { itemChanges } from '../../shared/list-actions.ts';
 import type { ItemFields } from '../../shared/types.ts';
+import { useAutoSave } from '../auto-save.ts';
 import { confirmDelete, Field, FormError, ItemThumb, Layout, MultiSelect, NotFound, SaveButton } from '../components.tsx';
-import { addToList, deleteItem, loadPhoto, removeFromList, restoreItem, saveItem, undoAddToList, useData, type PhotoChange } from '../data.ts';
+import { addToList, createItem, deleteItem, loadPhoto, removeFromList, restoreItem, undoAddToList, updateItem, useData, type PhotoChange } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
 import { setLeaveGuard, pickPhoto } from '../native.ts';
@@ -21,7 +22,7 @@ const EMPTY: ItemFields = { name: '', brand: '', quantity: '', note: '', aisleBy
 /** The article whose « Plus de détails » was left open, so coming back from one of its references shows them again. */
 let openDetailsOf: string | null = null;
 
-/** Creates an article (`itemId` null) or edits one: tapping an article anywhere opens this form. */
+/** Creates an article (`itemId` null) or edits one, which saves itself: tapping an article anywhere opens this form. */
 export function ItemForm({ itemId }: { itemId: string | null }) {
   const { items } = useData();
   const item = itemId ? items.find((i) => i.id === itemId) : undefined;
@@ -41,12 +42,12 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
   const [categoryIds, setCategoryIds] = useState<string[]>(initialCategoryIds);
   const startCategoryIds = useRef(initialCategoryIds);
   const saved = useRef(false);
-  // The values the form started from: an item that changes on the other phone while this is open does not reset typing.
+  // The values last saved: an item that changes on the other phone while this is open does not reset typing.
   const start = useRef(initial);
   const savedPhoto = useSavedPhoto(itemId, item?.photoVersion ?? 0);
 
   // Taking the article off the list clears "Urgent" and the date (and undo puts them back): follow that unless they were changed here,
-  // or Enregistrer would write the old values back.
+  // or saving would write the old values back.
   const liveUrgent = item?.urgent;
   const liveDue = item?.dueDate;
   useEffect(() => {
@@ -58,28 +59,27 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
   }, [liveUrgent, liveDue]);
 
   const dirty =
-    !saved.current &&
-    (photo !== undefined ||
-      fields.name !== start.current.name ||
-      fields.brand !== start.current.brand ||
-      fields.quantity !== start.current.quantity ||
-      fields.note !== start.current.note ||
-      !sameAisleMap(fields.aisleByShop, start.current.aisleByShop) ||
-      fields.shopIds.join() !== start.current.shopIds.join() ||
-      fields.urgent !== start.current.urgent ||
-      fields.dueDate !== start.current.dueDate ||
-      fields.forWhom !== start.current.forWhom ||
-      [...categoryIds].sort().join() !== [...startCategoryIds.current].sort().join() ||
-      (newShop !== null && newShop.name.trim() !== ''));
+    photo !== undefined || Object.keys(itemChanges(start.current, fields)).length > 0 || [...categoryIds].sort().join() !== [...startCategoryIds.current].sort().join();
+  const shopTyped = newShop !== null && newShop.name.trim() !== '';
+  // An existing article saves itself: only a shop typed but not added would be lost.
+  const guard = shopTyped ? 'Quitter sans ajouter le magasin ?' : dirty && !itemId ? 'Quitter sans enregistrer ?' : null;
 
   useEffect(() => {
-    if (!dirty) {
+    if (!guard) {
       setLeaveGuard(null);
       return;
     }
-    setLeaveGuard(() => confirmAction('Quitter sans enregistrer ?', { confirm: 'Quitter', cancel: 'Continuer la saisie' }));
+    setLeaveGuard(() => confirmAction(guard, { confirm: 'Quitter', cancel: 'Continuer la saisie' }));
     return () => setLeaveGuard(null);
-  }, [dirty]);
+  }, [guard]);
+
+  useAutoSave(() => {
+    if (!itemId || saved.current) return;
+    const changes = itemChanges(start.current, fields);
+    updateItem(itemId, changes, { categoryIds: { before: startCategoryIds.current, after: categoryIds } });
+    start.current = { ...start.current, ...changes };
+    startCategoryIds.current = categoryIds;
+  }, [fields, categoryIds]);
 
   // Just deleted here: the live list drops it before the screen is left.
   if (itemId && !item) return saved.current ? null : <NotFound />;
@@ -87,7 +87,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
   if (item && isCategory(item)) return <CategoryForm itemId={item.id} />;
 
   const set = <K extends keyof ItemFields>(key: K, value: ItemFields[K]) => setFields((f) => ({ ...f, [key]: value }));
-  const shownThumb = photo?.kind === 'set' ? photo.thumb : photo?.kind === 'remove' ? null : (item?.thumb ?? null);
+  const shownThumb = photo?.kind === 'set' ? photo.thumb : (item?.thumb ?? null);
 
   // Named on the closed « Plus de détails », so nothing already noted is out of sight unannounced.
   const filled = [
@@ -105,7 +105,9 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
       if (!blob) return;
       setPreparing(true);
       const compressed = await compressPhoto(blob);
-      setPhoto({ kind: 'set', ...compressed });
+      const change: PhotoChange = { kind: 'set', ...compressed };
+      if (itemId) updateItem(itemId, {}, { photo: change });
+      else setPhoto(change);
       setReplacing(false);
     } catch (e) {
       setError(
@@ -118,15 +120,20 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
     }
   }
 
-  function save() {
+  async function removePhoto() {
+    if (!itemId) setPhoto(undefined);
+    else if (await confirmDelete('Supprimer la photo ?')) updateItem(itemId, {}, { photo: { kind: 'remove' } });
+  }
+
+  function create() {
     if (fields.name.trim() === '') {
       setNameError("Donne un nom à l’article.");
       return;
     }
     saved.current = true;
     setLeaveGuard(null);
-    saveItem(itemId, fields, photo, { categoryIds: { before: startCategoryIds.current, after: categoryIds } });
-    goBack(item?.onList ? '/' : '/articles');
+    createItem(fields, { photo, categoryIds });
+    goBack('/articles');
   }
 
   /** Writes at once, apart from the form: the list is not one of the fields being edited. */
@@ -159,7 +166,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          if (!itemId) create();
         }}
       >
         <FormError error={error} />
@@ -171,7 +178,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
             </button>
           </div>
         ) : null}
-        <Field label="Nom" error={nameError}>
+        <Field label="Nom" error={itemId && fields.name.trim() === '' ? 'Donne un nom à l’article. En attendant, l’ancien est gardé.' : nameError}>
           <input
             value={fields.name}
             onChange={(e) => {
@@ -240,13 +247,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
                     <button type="button" className="button" onClick={() => setReplacing(true)}>
                       Remplacer
                     </button>
-                    <button
-                      type="button"
-                      className="button button-danger"
-                      onClick={() => {
-                        setPhoto(item && item.photoVersion > 0 ? { kind: 'remove' } : undefined);
-                      }}
-                    >
+                    <button type="button" className="button button-danger" onClick={() => void removePhoto()}>
                       Retirer
                     </button>
                   </>
@@ -284,7 +285,7 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
           </div>
         </details>
 
-        <SaveButton disabled={preparing} />
+        {itemId ? null : <SaveButton disabled={preparing} />}
 
         {itemId ? (
           <div className="danger-zone">

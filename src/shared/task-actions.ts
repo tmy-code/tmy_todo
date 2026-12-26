@@ -36,7 +36,9 @@ export function slotEquals(a: TaskSlot | null, b: TaskSlot | null): boolean {
 
 export function editWrite(before: Task, fields: TaskFields, now: number, uid: string): TaskWrite {
   const patch: TaskPatch = {};
-  if (fields.title.trim() !== before.title) patch.title = fields.title.trim();
+  const title = fields.title.trim();
+  // A task keeps its old title while the field is empty.
+  if (title && title !== before.title) patch.title = title;
   if (fields.place.trim() !== before.place) patch.place = fields.place.trim();
   if (fields.note !== before.note) patch.note = fields.note;
   if (!slotEquals(before.slot, fields.slot)) patch.slot = fields.slot;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addToListPatch, checkPatch, chooseRefPatch, finishPatch, finishTargets, newCategory, newItem, removeFromListPatch, restorePatch } from './list-actions.ts';
+import { addToListPatch, checkPatch, chooseRefPatch, finishPatch, finishTargets, itemChanges, newCategory, newItem, removeFromListPatch, restorePatch } from './list-actions.ts';
 import { makeItem, makeRef } from './test-helpers.ts';
 
 describe('patches', () => {
@@ -91,5 +91,17 @@ describe('product references', () => {
   it('newCategory is a new item of kind category', () => {
     expect(newCategory(' Petit déjeuner ', 5, 'u', false)).toMatchObject({ kind: 'category', name: 'Petit déjeuner', categoryIds: [], refs: [], checkedRefId: null });
     expect(newItem('x', 5, 'u', false)).toMatchObject({ kind: 'article' });
+  });
+});
+
+describe('itemChanges', () => {
+  const before = { name: 'Lait', brand: '', quantity: '1', note: '', aisleByShop: { a: 'x', b: 'y' }, shopIds: ['a'], urgent: false, dueDate: null, forWhom: null };
+  it('keeps only what changed', () => {
+    expect(itemChanges(before, { ...before, name: 'Lait ', shopIds: ['a'], aisleByShop: { b: 'y', a: 'x' } })).toEqual({});
+    expect(itemChanges(before, { ...before, name: ' Lait demi ', shopIds: [], dueDate: '2027-01-01' })).toEqual({ name: 'Lait demi', shopIds: [], dueDate: '2027-01-01' });
+    expect(itemChanges(before, { ...before, aisleByShop: { a: 'x' } })).toEqual({ aisleByShop: { a: 'x' } });
+  });
+  it('leaves out a blank name but keeps the other changes', () => {
+    expect(itemChanges(before, { ...before, name: '  ', quantity: '' })).toEqual({ quantity: '' });
   });
 });

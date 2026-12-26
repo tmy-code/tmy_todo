@@ -341,49 +341,50 @@ export function finishShopping(shopId: string | null): { count: number; undo: ()
   };
 }
 
-/**
- * Creates (id null) or edits an item, optionally with a new photo or the photo removed. Only the changed fields are written, so
- * two phones editing different fields do not overwrite each other. Returns the item id.
- */
-export function saveItem(
-  id: string | null,
-  fields: ItemFields,
-  photo: PhotoChange | undefined,
-  opts?: { kind?: ItemKind; categoryIds?: { before: string[]; after: string[] } },
-): string {
-  const now = Date.now();
-  const itemId = id ?? doc(col('items')).id;
-  const batch = writeBatch(db);
-  const known = id ? findItem(id) : undefined;
-  const base = { ...fields, name: fields.name.trim(), nameKey: normalize(fields.name), updatedAt: now, updatedBy: uid };
+/** Adds a new or removed photo to a batch, and returns the item fields that go with it. */
+function photoWrite(batch: ReturnType<typeof writeBatch>, itemId: string, photo: PhotoChange | undefined, now: number): Partial<Pick<Item, 'thumb' | 'photoVersion'>> {
+  if (!photo) return {};
   const photoRef = doc(db, 'households', hid!, 'photos', itemId);
-  let photoFields: Partial<Pick<Item, 'thumb' | 'photoVersion'>> = {};
-  if (photo?.kind === 'set') {
-    // Always above the previous version, even after a removal, so a copy cached on a phone can never look current.
-    const version = Math.max((known?.photoVersion ?? 0) + 1, Math.floor(now / 1000));
-    photoFields = { thumb: photo.thumb, photoVersion: version };
-    const document: Photo = { version, data: photo.data, width: photo.width, height: photo.height, updatedAt: now };
-    batch.set(photoRef, document);
-  } else if (photo?.kind === 'remove') {
-    photoFields = { thumb: null, photoVersion: 0 };
+  if (photo.kind === 'remove') {
     batch.delete(photoRef);
+    return { thumb: null, photoVersion: 0 };
   }
-  const cats = opts?.categoryIds;
-  if (known) {
-    const added = cats ? cats.after.filter((c) => !cats.before.includes(c)) : [];
-    const removed = cats ? cats.before.filter((c) => !cats.after.includes(c)) : [];
-    // Only what changed, so two phones changing different categories do not undo each other.
-    let categoryFields: Record<string, unknown> = {};
-    if (added.length > 0 && removed.length === 0) categoryFields = { categoryIds: arrayUnion(...added) };
-    else if (removed.length > 0 && added.length === 0) categoryFields = { categoryIds: arrayRemove(...removed) };
-    else if (added.length > 0 && removed.length > 0 && cats) categoryFields = { categoryIds: cats.after };
-    batch.update(itemRef(itemId), { ...base, ...photoFields, ...categoryFields });
-  } else {
-    const fresh = opts?.kind === 'category' ? newCategory(fields.name, now, uid, false) : newItem(fields.name, now, uid, false);
-    batch.set(itemRef(itemId), { ...fresh, ...base, ...photoFields, categoryIds: cats ? cats.after : [] });
-  }
+  // Always above the previous version, even after a removal, so a copy cached on a phone can never look current.
+  const version = Math.max((findItem(itemId)?.photoVersion ?? 0) + 1, Math.floor(now / 1000));
+  const document: Photo = { version, data: photo.data, width: photo.width, height: photo.height, updatedAt: now };
+  batch.set(photoRef, document);
+  return { thumb: photo.thumb, photoVersion: version };
+}
+
+/** Creates an item, not on the list. Returns its id. */
+export function createItem(fields: ItemFields, opts: { kind?: ItemKind; photo?: PhotoChange; categoryIds?: string[] }): string {
+  const now = Date.now();
+  const id = doc(col('items')).id;
+  const batch = writeBatch(db);
+  const fresh = opts.kind === 'category' ? newCategory(fields.name, now, uid, false) : newItem(fields.name, now, uid, false);
+  batch.set(itemRef(id), { ...fresh, ...fields, name: fresh.name, ...photoWrite(batch, id, opts.photo, now), categoryIds: opts.categoryIds ?? [] });
   fire(batch.commit());
-  return itemId;
+  return id;
+}
+
+/** Edits an item: writes only what changed, so two phones editing different fields do not overwrite each other. */
+export function updateItem(id: string, changes: Partial<ItemFields>, opts: { photo?: PhotoChange; categoryIds?: { before: string[]; after: string[] } } = {}): void {
+  // Deleted on the other phone meanwhile: there is nothing left to edit.
+  if (!findItem(id)) return;
+  const { before, after } = opts.categoryIds ?? { before: [], after: [] };
+  const added = after.filter((c) => !before.includes(c));
+  const removed = before.filter((c) => !after.includes(c));
+  if (Object.keys(changes).length === 0 && !opts.photo && added.length === 0 && removed.length === 0) return;
+  // Only what changed, so two phones changing different categories do not undo each other.
+  let categoryFields: Record<string, unknown> = {};
+  if (added.length > 0 && removed.length > 0) categoryFields = { categoryIds: after };
+  else if (added.length > 0) categoryFields = { categoryIds: arrayUnion(...added) };
+  else if (removed.length > 0) categoryFields = { categoryIds: arrayRemove(...removed) };
+  const now = Date.now();
+  const batch = writeBatch(db);
+  const nameKey = changes.name === undefined ? {} : { nameKey: normalize(changes.name) };
+  batch.update(itemRef(id), { ...changes, ...nameKey, ...photoWrite(batch, id, opts.photo, now), ...categoryFields, updatedAt: now, updatedBy: uid });
+  fire(batch.commit());
 }
 
 /** Deletes an item and its photo. */
@@ -604,7 +605,7 @@ export function addProductRef(itemId: string, f: { name: string; barcode: string
   return id;
 }
 
-export function updateProductRef(itemId: string, refId: string, patch: Partial<Pick<ProductRef, 'name' | 'barcode' | 'opinion'>>): void {
+export function updateProductRef(itemId: string, refId: string, patch: Partial<Pick<ProductRef, 'name' | 'barcode' | 'opinion' | 'purchases'>>): void {
   const item = knownItem(itemId);
   const clean = {
     ...patch,

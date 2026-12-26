@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { categoryMembers } from '../../shared/categories.ts';
+import { itemChanges } from '../../shared/list-actions.ts';
 import { suggest } from '../../shared/search.ts';
-import { sameAisleMap } from '../../shared/shop-aisles.ts';
 import { collator } from '../../shared/text.ts';
 import type { ItemFields } from '../../shared/types.ts';
+import { useAutoSave } from '../auto-save.ts';
 import { confirmDelete, Field, Layout, NotFound, SaveButton } from '../components.tsx';
-import { addToList, deleteCategory, removeFromList, restoreItem, saveItem, setCategoryMembers, undoAddToList, useData } from '../data.ts';
+import { addToList, createItem, deleteCategory, removeFromList, restoreItem, setCategoryMembers, undoAddToList, updateItem, useData } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { formatCount } from '../format.ts';
 import { Icon } from '../icons.tsx';
@@ -15,7 +16,7 @@ import { AisleFields, ForWhomField, PriorityFields, ShopFields, type NewShop } f
 
 const EMPTY: ItemFields = { name: '', brand: '', quantity: '', note: '', aisleByShop: {}, shopIds: [], urgent: false, dueDate: null, forWhom: null };
 
-/** Creates (`itemId` null) or edits a category: a name, the articles it groups, and the usual list fields. */
+/** Creates (`itemId` null) or edits a category, which saves itself: a name, the articles it groups, and the usual list fields. */
 export function CategoryForm({ itemId }: { itemId: string | null }) {
   const { items } = useData();
   const item = itemId ? items.find((i) => i.id === itemId && i.kind === 'category') : undefined;
@@ -29,7 +30,9 @@ export function CategoryForm({ itemId }: { itemId: string | null }) {
   const [nameError, setNameError] = useState<string | null>(null);
   const [newShop, setNewShop] = useState<NewShop>(null);
   const saved = useRef(false);
+  // The values last saved.
   const start = useRef(initial);
+  const savedMembers = useRef(initialMembers);
 
   // Taking the category off the list clears "Urgent" and the date (and undo puts them back): follow that unless changed here.
   const liveUrgent = item?.urgent;
@@ -42,27 +45,28 @@ export function CategoryForm({ itemId }: { itemId: string | null }) {
     start.current = { ...was, urgent: liveUrgent, dueDate: liveDue };
   }, [liveUrgent, liveDue]);
 
-  const dirty =
-    !saved.current &&
-    (fields.name !== start.current.name ||
-      fields.quantity !== start.current.quantity ||
-      fields.note !== start.current.note ||
-      !sameAisleMap(fields.aisleByShop, start.current.aisleByShop) ||
-      fields.shopIds.join() !== start.current.shopIds.join() ||
-      fields.urgent !== start.current.urgent ||
-      fields.dueDate !== start.current.dueDate ||
-      fields.forWhom !== start.current.forWhom ||
-      [...members].sort().join() !== [...initialMembers].sort().join() ||
-      (newShop !== null && newShop.name.trim() !== ''));
+  const dirty = Object.keys(itemChanges(start.current, fields)).length > 0 || members.length > 0;
+  const shopTyped = newShop !== null && newShop.name.trim() !== '';
+  // An existing category saves itself: only a shop typed but not added would be lost.
+  const guard = shopTyped ? 'Quitter sans ajouter le magasin ?' : dirty && !itemId ? 'Quitter sans enregistrer ?' : null;
 
   useEffect(() => {
-    if (!dirty) {
+    if (!guard) {
       setLeaveGuard(null);
       return;
     }
-    setLeaveGuard(() => confirmAction('Quitter sans enregistrer ?', { confirm: 'Quitter', cancel: 'Continuer la saisie' }));
+    setLeaveGuard(() => confirmAction(guard, { confirm: 'Quitter', cancel: 'Continuer la saisie' }));
     return () => setLeaveGuard(null);
-  }, [dirty]);
+  }, [guard]);
+
+  useAutoSave(() => {
+    if (!item || saved.current) return;
+    const changes = itemChanges(start.current, fields);
+    updateItem(item.id, changes);
+    setCategoryMembers(item.id, savedMembers.current, members);
+    start.current = { ...start.current, ...changes };
+    savedMembers.current = members;
+  }, [fields, members]);
 
   if (itemId && !item) return saved.current ? null : <NotFound />;
 
@@ -80,15 +84,14 @@ export function CategoryForm({ itemId }: { itemId: string | null }) {
     setMembers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
   }
 
-  function save() {
+  function create() {
     if (fields.name.trim() === '') {
       setNameError('Donne un nom à la catégorie.');
       return;
     }
     saved.current = true;
     setLeaveGuard(null);
-    const id = saveItem(itemId, fields, undefined, { kind: 'category' });
-    setCategoryMembers(id, initialMembers, members);
+    setCategoryMembers(createItem(fields, { kind: 'category' }), [], members);
     goBack(back);
   }
 
@@ -122,7 +125,7 @@ export function CategoryForm({ itemId }: { itemId: string | null }) {
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          if (!itemId) create();
         }}
       >
         {item ? (
@@ -133,7 +136,7 @@ export function CategoryForm({ itemId }: { itemId: string | null }) {
             </button>
           </div>
         ) : null}
-        <Field label="Nom" error={nameError}>
+        <Field label="Nom" error={itemId && fields.name.trim() === '' ? 'Donne un nom à la catégorie. En attendant, l’ancien est gardé.' : nameError}>
           <input
             value={fields.name}
             onChange={(e) => {
@@ -185,7 +188,7 @@ export function CategoryForm({ itemId }: { itemId: string | null }) {
           <textarea value={fields.note} onChange={(e) => set('note', e.target.value)} rows={3} />
         </Field>
 
-        <SaveButton />
+        {itemId ? null : <SaveButton />}
 
         {itemId ? (
           <div className="danger-zone">
