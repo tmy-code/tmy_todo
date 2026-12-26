@@ -6,7 +6,7 @@ status: accepted
 
 On the phones the app is a native Android app: Capacitor wraps the React screens, bundled inside the APK, so the app always opens offline. Firestore keeps its offline copy and its queue of unsent writes in the app's own storage, which Android only clears if the app is uninstalled or its data is wiped. The browser build is only for development and for checking a wide screen.
 
-GitHub Actions builds and signs the APK (each Sunday, or at the merge of a bug fix) and attaches it to a public GitHub Release; the phones install updates from inside the app (ADR 0005), and Obtainium still works. The repository is public, so neither needs a token.
+GitHub Actions builds and signs the APK (each morning if the app changed, or at the merge of a bug fix) and attaches it to a public GitHub Release; the phones install updates from inside the app (ADR 0005), and Obtainium still works. The repository is public, so neither needs a token.
 
 Google sign-in uses the native account chooser (`@capacitor-firebase/authentication`, with `skipNativeAuth`), then hands the ID token to the Firebase web SDK: Firebase's popup sign-in does not work in the Android WebView. On the phone, Firebase Auth is created with `initializeAuth` and plain IndexedDB persistence, never `getAuth()`, whose popup resolver hangs in the WebView.
 
