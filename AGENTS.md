@@ -17,6 +17,7 @@ A shared shopping list and tasks for a household of two, on two Android phones (
 
 - `src/shared/`: pure logic, no React and no Firebase, each file with its `*.test.ts` next to it. Put any rule you can test here (dates, sorting, what a write changes) and keep the screens thin. Types: `types.ts`; limits: `limits.ts`.
 - `src/client/data.ts` (articles, shops, household) and `src/client/task-data.ts` (tasks): every Firestore write and the live listeners. Screens never call Firestore directly.
+- What already exists saves itself (`useAutoSave` in `src/client/auto-save.ts`), writing only the changed fields; only a new article, task... has a save button.
 - `src/client/pages/`: one screen per file; `components.tsx` and `feedback.ts` hold the shared pieces (toast with Undo, confirm dialog); `format.ts` the French dates and counts.
 - Two choices of the owner differ from `DESIGN-SYSTEM.md` here: the sync badge is plain grey text with an icon, coloured only when offline, and secondary buttons have white text.
 - `src/client/calendar/` (Google Agenda), `src/client/updater/` (in-app updates), `src/client/native.ts` (Android-only behaviour), `src/client/push.ts` (this phone's notification token).

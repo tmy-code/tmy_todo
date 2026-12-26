@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { assigneeOptions } from '../../shared/for-whom.ts';
 import { addDaysIso } from '../../shared/local-date.ts';
-import { slotEquals } from '../../shared/task-actions.ts';
+import { editWrite, slotEquals } from '../../shared/task-actions.ts';
 import { calendarStatus, visibleTasks, type CalendarStatus } from '../../shared/task-view.ts';
 import type { ScopedTask, TaskFields } from '../../shared/types.ts';
 import { useCalendarAuth } from '../calendar/auth.ts';
+import { useAutoSave } from '../auto-save.ts';
 import { DateSelect, Field, FormError, Layout, Loading, NotFound, SaveButton } from '../components.tsx';
 import { useData, writeContext } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
@@ -72,7 +73,7 @@ export function TaskForm({ taskId }: { taskId: string | null }) {
   return <TaskEditor before={before} current={task?.scope === before?.scope ? task : undefined} />;
 }
 
-/** Creates a task, or edits one: tapping a task in the list opens this form. `current` is its live copy, for the delete button and the agenda line. */
+/** Creates a task, or edits one, which saves itself: tapping a task in the list opens this form. `current` is its live copy, for the delete button and the agenda line. */
 function TaskEditor({ before, current }: { before?: ScopedTask; current?: ScopedTask }) {
   const data = useData();
   const { household } = data;
@@ -88,20 +89,32 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
   const [error, setError] = useState<string | null>(null);
   const title = useRef<HTMLInputElement>(null);
   const deleted = useRef(false);
+  const lastSaved = useRef(before);
   // The time and duration come back when the date is emptied, then chosen again.
   const lastSlot = useRef(before?.slot ?? null);
   const today = useToday();
   const { uid } = writeContext();
   const { slot } = fields;
   const assignees = assigneeOptions(household, uid);
-  const dirty = (!before && personal) || fields.claimedBy !== initial.claimedBy || fields.title !== initial.title || fields.note !== initial.note || fields.place !== initial.place
+  // For an existing task, only what is not saved yet.
+  const dirty = lastSaved.current ? Object.keys(editWrite(lastSaved.current, fields, 0, uid).patch).length > 0 : personal || fields.claimedBy !== initial.claimedBy || fields.title !== initial.title || fields.note !== initial.note || fields.place !== initial.place
     || fields.dueDate !== initial.dueDate || !slotEquals(slot, initial.slot);
 
+  // Only a new task, or one that can no longer be written, still needs the button.
+  const guarded = dirty && !current;
+
   useEffect(() => {
-    if (!dirty) return;
+    if (!guarded) return;
     setLeaveGuard(() => confirmAction('Quitter sans enregistrer ?', { confirm: 'Quitter', cancel: 'Continuer la saisie' }));
     return () => setLeaveGuard(null);
-  }, [dirty]);
+  }, [guarded]);
+
+  useAutoSave(() => {
+    const was = lastSaved.current;
+    if (!was || !current || deleted.current) return;
+    saveTask(was, fields);
+    lastSaved.current = { ...was, ...fields, title: fields.title.trim() || was.title, place: fields.place.trim() };
+  }, [fields, !current]);
 
   // Just deleted here: the live list drops it before the screen is left.
   if (deleted.current) return null;
@@ -115,24 +128,19 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
     setFields({ ...fields, slot: date ? { date, time: kept?.time ?? null, durationMin: kept?.durationMin ?? 60 } : null });
   }
 
-  function save(event: FormEvent) {
+  function create(event: FormEvent) {
     event.preventDefault();
-    if (tasksError) return;
+    if (current || tasksError) return;
     if (!fields.title.trim()) {
       setError('Donne un titre à la tâche.');
       title.current?.focus();
       return;
     }
     setLeaveGuard(null);
-    if (before && !missing) {
-      saveTask(before, fields);
-      goBack('/taches');
-    } else {
-      // A new task cannot name someone who has left the household: the rules would refuse it and the input would be lost.
-      const claimedBy = assignees.some((o) => o.value === fields.claimedBy) ? fields.claimedBy : null;
-      createTask({ ...fields, claimedBy }, personal ? 'personal' : 'household');
-      navigate('/taches', { replace: true });
-    }
+    // A new task cannot name someone who has left the household: the rules would refuse it and the input would be lost.
+    const claimedBy = assignees.some((o) => o.value === fields.claimedBy) ? fields.claimedBy : null;
+    createTask({ ...fields, claimedBy }, personal ? 'personal' : 'household');
+    navigate('/taches', { replace: true });
   }
 
   /** Immediate, with an undo toast: whatever was typed goes with the task. */
@@ -146,7 +154,7 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
 
   return (
     <Layout title={taskId ? 'Modifier la tâche' : 'Nouvelle tâche'} back="/taches" entry>
-      <form className="form task-form" onSubmit={save}>
+      <form className="form task-form" onSubmit={create}>
         <FormError error={tasksError} />
         {missing ? (
           <p className="banner banner-warn" role="alert">
@@ -157,7 +165,7 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
           <p className="field-hint"><Icon name="user" /> Tâche perso : visible seulement par toi.</p>
         ) : null}
         {current && !missing ? <AgendaLine personal={personal} status={calendarStatus(current, calendar, isTaskPending(current, data))} name={calendar?.name ?? null} /> : null}
-        <Field label="Titre" error={error}>
+        <Field label="Titre" error={current && !fields.title.trim() ? 'Donne un titre à la tâche. En attendant, l’ancien est gardé.' : error}>
           <input
             ref={title}
             autoFocus={!taskId}
@@ -244,7 +252,7 @@ function TaskEditor({ before, current }: { before?: ScopedTask; current?: Scoped
         ) : (
           <button type="button" className="button" onClick={() => setNoteOpen(true)}>Ajouter une note</button>
         )}
-        <SaveButton disabled={!!tasksError}>{missing ? 'Enregistrer comme nouvelle tâche' : 'Enregistrer'}</SaveButton>
+        {!before || missing ? <SaveButton disabled={!!tasksError}>{missing ? 'Enregistrer comme nouvelle tâche' : 'Enregistrer'}</SaveButton> : null}
         {current && !missing ? (
           <div className="danger-zone">
             <button type="button" className="button button-danger button-block" onClick={() => remove(current)}>

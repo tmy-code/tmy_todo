@@ -1,5 +1,6 @@
-import type { Item } from './types.ts';
+import type { Item, ItemFields } from './types.ts';
 import { appendPurchase } from './product-refs.ts';
+import { sameAisleMap } from './shop-aisles.ts';
 import { normalize } from './text.ts';
 
 /** The fields a write changes. `useCount` is never set here: the client adds `increment(1)` when adding to the list. */
@@ -56,6 +57,15 @@ export function restorePatch(item: Item): Patch {
     updatedAt: item.updatedAt,
     updatedBy: item.updatedBy,
   };
+}
+
+/** What an edit changes, so only that is written. A blank name is left out: the old one stays. */
+export function itemChanges(before: ItemFields, after: ItemFields): Partial<ItemFields> {
+  const next = { ...after, name: after.name.trim() || before.name };
+  const changed = (Object.keys(next) as (keyof ItemFields)[]).filter((key) =>
+    key === 'aisleByShop' ? !sameAisleMap(before.aisleByShop, next.aisleByShop) : JSON.stringify(before[key]) !== JSON.stringify(next[key]),
+  );
+  return Object.fromEntries(changed.map((key) => [key, next[key]]));
 }
 
 /** A new item known only by its name, on the list or not. */

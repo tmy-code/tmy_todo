@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AISLE_NAME_MAX, AISLES_PER_SHOP_MAX, aisleNameTaken, reorderedAisles, renamedAisle, withAisle, withoutAisle } from '../../shared/shop-aisles.ts';
-import type { ShopKind } from '../../shared/types.ts';
-import { Field, Layout, NotFound, SaveButton } from '../components.tsx';
+import type { ShopAisle, ShopKind } from '../../shared/types.ts';
+import { CLOSE_DELAY_MS, useAutoSave } from '../auto-save.ts';
+import { Field, Layout, NotFound } from '../components.tsx';
 import { getDataState, newAisleId, updateShop, useData } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
@@ -19,19 +20,48 @@ export function ShopSettings({ shopId }: { shopId: string }) {
   const [kind, setKind] = useState<ShopKind>(shop?.kind ?? 'store');
   const [newAisle, setNewAisle] = useState('');
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
-  const changed = shop ? name.trim() !== shop.name || kind !== shop.kind : false;
-  // Rayons save at once, but text typed in a rayon field is still lost on leaving: guard it too.
-  const typing = newAisle.trim() !== '' || editing !== null;
-  const guarded = changed || typing;
+  // The values last saved.
+  const start = useRef({ name, kind });
+  // The rayons as last written: a tap right after a rename comes before the live list shows it, and would undo it.
+  const latestAisles = useRef(shop?.aisles ?? []);
+  useEffect(() => {
+    latestAisles.current = shop?.aisles ?? [];
+  }, [shop?.aisles]);
+  // Everything here saves itself; only a rayon typed but not added would be lost on leaving.
+  const guarded = newAisle.trim() !== '';
 
   useEffect(() => {
     if (!guarded) {
       setLeaveGuard(null);
       return;
     }
-    setLeaveGuard(() => confirmAction('Quitter sans enregistrer ?', { confirm: 'Quitter', cancel: 'Continuer la saisie' }));
+    setLeaveGuard(() => confirmAction('Quitter sans ajouter le rayon ?', { confirm: 'Quitter', cancel: 'Continuer la saisie' }));
     return () => setLeaveGuard(null);
   }, [guarded]);
+
+  const editTrimmed = editing ? editing.name.trim() : '';
+  const editDuplicate = editing !== null && shop !== undefined && editTrimmed !== '' && aisleNameTaken(shop.aisles, editTrimmed, editing.id);
+
+  function setAisles(next: ShopAisle[]) {
+    latestAisles.current = next;
+    updateShop(shopId, { aisles: next });
+  }
+
+  function save() {
+    if (!shop) return;
+    const was = start.current;
+    const next = { name: name.trim() || was.name, kind };
+    const patch = {
+      ...(next.name !== was.name ? { name: next.name } : {}),
+      ...(next.kind !== was.kind ? { kind } : {}),
+    };
+    if (Object.keys(patch).length > 0) updateShop(shop.id, patch);
+    start.current = next;
+    const aisle = latestAisles.current.find((a) => a.id === editing?.id);
+    if (aisle && editTrimmed !== '' && !editDuplicate && editTrimmed !== aisle.name) setAisles(renamedAisle(latestAisles.current, aisle.id, editTrimmed));
+  }
+  // A rename is not in the list: it waits for the end of typing, or a half-typed name would reach the other phone.
+  useAutoSave(save, [name, kind]);
 
   if (!shop) return <NotFound />;
 
@@ -39,8 +69,13 @@ export function ShopSettings({ shopId }: { shopId: string }) {
   const full = aisles.length >= AISLES_PER_SHOP_MAX;
   const newTrimmed = newAisle.trim();
   const newDuplicate = newTrimmed !== '' && aisleNameTaken(aisles, newTrimmed);
-  const editTrimmed = editing ? editing.name.trim() : '';
-  const editDuplicate = editing !== null && editTrimmed !== '' && aisleNameTaken(aisles, editTrimmed, editing.id);
+
+  /** Ends a rename; a name already taken stays open with its error. */
+  function endRename() {
+    if (editDuplicate) return;
+    save();
+    setTimeout(() => setEditing((now) => (now === editing ? null : now)), CLOSE_DELAY_MS);
+  }
 
   function toggleHidden() {
     if (!shop) return;
@@ -51,11 +86,10 @@ export function ShopSettings({ shopId }: { shopId: string }) {
 
   function removeAisle(id: string, aisleName: string) {
     if (!shop) return;
-    const index = shop.aisles.findIndex((a) => a.id === id);
-    const removed = shop.aisles[index];
-    const shopId = shop.id;
+    const index = latestAisles.current.findIndex((a) => a.id === id);
+    const removed = latestAisles.current[index];
     if (!removed) return;
-    updateShop(shopId, { aisles: withoutAisle(shop.aisles, id) });
+    setAisles(withoutAisle(latestAisles.current, id));
     // Undo puts back only this rayon, at its old place in the current list, so a change made meanwhile on the other phone stays.
     showToast(`Rayon « ${aisleName} » supprimé`, {
       label: 'Annuler',
@@ -69,15 +103,8 @@ export function ShopSettings({ shopId }: { shopId: string }) {
 
   return (
     <Layout title={shop.name} back="/magasins" entry>
-      <form
-        id="shop-form"
-        className="form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name.trim() !== '') updateShop(shop.id, { name: name.trim(), kind });
-        }}
-      >
-        <Field label="Nom du magasin">
+      <form className="form" onSubmit={(e) => e.preventDefault()}>
+        <Field label="Nom du magasin" error={name.trim() === '' ? 'Donne un nom au magasin. En attendant, l’ancien est gardé.' : null}>
           <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
         </Field>
         <KindToggle value={kind} onChange={setKind} />
@@ -86,9 +113,7 @@ export function ShopSettings({ shopId }: { shopId: string }) {
       {kind === 'store' ? (
         <>
           <h2 className="section-title">Rayons</h2>
-          <p className="muted">
-            Les rayons s’enregistrent tout de suite.{aisles.length >= 2 ? ' Fais glisser les rayons dans l’ordre où tu les croises dans ce magasin.' : ''}
-          </p>
+          {aisles.length >= 2 ? <p className="muted">Fais glisser les rayons dans l’ordre où tu les croises dans ce magasin.</p> : null}
           {aisles.length === 0 ? (
             <p className="empty">Aucun rayon pour l’instant. Sans rayon, les articles de ce magasin forment une seule liste.</p>
           ) : (
@@ -98,28 +123,23 @@ export function ShopSettings({ shopId }: { shopId: string }) {
               render={(a) =>
                 editing?.id === a.id ? (
                   <form
-                    className="inline-form inline-form-stack"
+                    className="inline-form"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (editTrimmed !== '' && !editDuplicate) updateShop(shop.id, { aisles: renamedAisle(aisles, a.id, editTrimmed) });
-                      if (!editDuplicate) setEditing(null);
+                      endRename();
                     }}
                   >
-                    <Field label="Nom du rayon" error={editDuplicate ? DUPLICATE : null}>
+                    <Field label="Nom du rayon" error={editDuplicate ? DUPLICATE : editTrimmed === '' ? 'Donne un nom au rayon. En attendant, l’ancien est gardé.' : null}>
                       <input
                         value={editing.name}
                         onChange={(e) => setEditing({ id: a.id, name: e.target.value })}
+                        onBlur={endRename}
+                        enterKeyHint="done"
                         autoFocus
                         autoComplete="off"
                         maxLength={AISLE_NAME_MAX}
                       />
                     </Field>
-                    <button type="button" className="button button-small" onClick={() => setEditing(null)}>
-                      Annuler
-                    </button>
-                    <button type="submit" className="button button-small button-primary" disabled={editTrimmed === '' || editDuplicate}>
-                      Enregistrer
-                    </button>
                   </form>
                 ) : (
                   <>
@@ -133,7 +153,7 @@ export function ShopSettings({ shopId }: { shopId: string }) {
                   </>
                 )
               }
-              onReorder={(ids) => updateShop(shop.id, { aisles: reorderedAisles(aisles, ids) })}
+              onReorder={(ids) => setAisles(reorderedAisles(latestAisles.current, ids))}
             />
           )}
           <form
@@ -141,7 +161,7 @@ export function ShopSettings({ shopId }: { shopId: string }) {
             onSubmit={(e) => {
               e.preventDefault();
               if (newTrimmed === '' || newDuplicate || full) return;
-              updateShop(shop.id, { aisles: withAisle(aisles, { id: newAisleId(), name: newTrimmed }) });
+              setAisles(withAisle(latestAisles.current, { id: newAisleId(), name: newTrimmed }));
               setNewAisle('');
             }}
           >
@@ -160,8 +180,6 @@ export function ShopSettings({ shopId }: { shopId: string }) {
           {shop.archived ? 'Afficher ce magasin' : 'Masquer ce magasin'}
         </button>
       </div>
-
-      <SaveButton form="shop-form" disabled={!changed || name.trim() === ''} />
     </Layout>
   );
 }

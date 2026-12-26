@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { signOut } from '../auth.ts';
+import { CLOSE_DELAY_MS, useAutoSave } from '../auto-save.ts';
 import { CalendarSettings } from '../calendar/CalendarSettings.tsx';
 import { Field, FormError, Layout } from '../components.tsx';
 import { clearLegacyAisles, readLegacyAisleIds, useData } from '../data.ts';
@@ -20,6 +21,17 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
   const [renaming, setRenaming] = useState<{ uid: string; name: string } | null>(null);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
+
+  function saveName() {
+    const name = renaming?.name.trim();
+    if (renaming && name && household && name !== household.memberNames[renaming.uid]) renameMember(householdId, renaming.uid, name);
+  }
+  function endRename() {
+    saveName();
+    setTimeout(() => setRenaming((now) => (now === renaming ? null : now)), CLOSE_DELAY_MS);
+  }
+  // Leaving the field saves; this covers leaving the screen or the app while it is open.
+  useAutoSave(saveName, []);
 
   const invalidEmail = email.trim() !== '' && !/^\S+@\S+\.\S+$/.test(email.trim());
 
@@ -90,22 +102,15 @@ export function Settings({ householdId, user }: { householdId: string; user: { u
               <li key={uid}>
                 {renaming?.uid === uid ? (
                   <form
-                    className="item-line"
+                    className="inline-form"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (renaming.name.trim() !== '') renameMember(householdId, uid, renaming.name);
-                      setRenaming(null);
+                      endRename();
                     }}
                   >
-                    <Field label="Prénom">
-                      <input value={renaming.name} onChange={(e) => setRenaming({ uid, name: e.target.value })} autoFocus autoComplete="off" autoCapitalize="words" maxLength={40} />
+                    <Field label="Prénom" error={renaming.name.trim() === '' ? 'Donne un prénom. En attendant, l’ancien est gardé.' : null}>
+                      <input value={renaming.name} onChange={(e) => setRenaming({ uid, name: e.target.value })} onBlur={endRename} enterKeyHint="done" autoFocus autoComplete="off" autoCapitalize="words" maxLength={40} />
                     </Field>
-                    <button type="button" className="button button-small" onClick={() => setRenaming(null)}>
-                      Annuler
-                    </button>
-                    <button type="submit" className="button button-small button-primary" disabled={renaming.name.trim() === ''}>
-                      Enregistrer
-                    </button>
                   </form>
                 ) : (
                   <>

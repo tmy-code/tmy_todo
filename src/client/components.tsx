@@ -10,11 +10,11 @@ import { leaveAllowed } from './native.ts';
 import { navigate, useRoute } from './router.ts';
 
 /** The save button of a form: it floats at the bottom of the screen, above the menu, so it is always in reach however long
- * the form. Outside its form, pass the form's id. */
-export function SaveButton({ children = 'Enregistrer', disabled, form }: { children?: ReactNode; disabled?: boolean; form?: string }) {
+ * the form. For something new only: what already exists saves itself (`useAutoSave`). */
+export function SaveButton({ children = 'Enregistrer', disabled }: { children?: ReactNode; disabled?: boolean }) {
   return (
     <div className="save-fab">
-      <button type="submit" form={form} className="button button-primary" disabled={disabled}>
+      <button type="submit" className="button button-primary" disabled={disabled}>
         <Icon name="check" />
         {children}
       </button>
