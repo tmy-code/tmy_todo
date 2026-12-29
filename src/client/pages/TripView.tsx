@@ -6,7 +6,7 @@ import { exactMatch, suggest } from '../../shared/search.ts';
 import { matchScan, targetFor, type ScanTarget } from '../../shared/trips.ts';
 import type { Trip } from '../../shared/types.ts';
 import { Field, Layout, NotFound } from '../components.tsx';
-import { getDataState, useData } from '../data.ts';
+import { getDataState, restoreItem, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
 import { formatCount, formatDateTime } from '../format.ts';
 import { rememberProduct } from '../household.ts';
@@ -114,7 +114,12 @@ export function TripView({ tripId }: { tripId: string }) {
     const refName = 'name' in choice
       ? choice.name.trim().slice(0, REF_NAME_MAX)
       : known.find((i) => i.id === line.itemId)?.refs.find((r) => r.id === choice.refId)?.name ?? '';
-    showToast(`Noté : ${refName} pour ${line.name}${'lineIndex' in target ? '' : ', ajouté à la sortie'}${result.offList ? ' et retiré de la liste' : ''}`);
+    const was = known.find((i) => i.id === line.itemId);
+    // Annuler puts the article back on the list; the scan stays noted.
+    const undo = result.offList && was
+      ? { label: 'Annuler', run: () => restoreItem({ ...was, lastBoughtAt: Math.max(was.lastBoughtAt ?? 0, before.date) }) }
+      : undefined;
+    showToast(`Noté : ${refName} pour ${line.name}${'lineIndex' in target ? '' : ', ajouté à la sortie'}${result.offList ? ' et retiré de la liste' : ''}`, undo);
     return true;
   }
 

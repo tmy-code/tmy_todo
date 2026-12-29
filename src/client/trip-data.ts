@@ -47,9 +47,19 @@ export async function loadTrip(id: string): Promise<Trip | null | 'offline'> {
   }
 }
 
-/** Follows one trip while its screen is open: a scan rewrites all its lines, so it must start from those the other phone just noted. */
-export function watchTrip(id: string, onTrip: (trip: Trip) => void): () => void {
-  return onSnapshot(doc(tripsCol(), id), (snap) => snap.exists() && onTrip({ id, ...(snap.data() as Omit<Trip, 'id'>) }), () => undefined);
+/** Follows one trip while its screen is open: a scan rewrites all its lines, so it must start from those the other phone just noted.
+ *  Null once a trip that was there is gone (Annuler of « Terminer les courses »). */
+export function watchTrip(id: string, onTrip: (trip: Trip | null) => void): () => void {
+  let seen = false;
+  return onSnapshot(
+    doc(tripsCol(), id),
+    (snap) => {
+      if (snap.exists()) onTrip({ id, ...(snap.data() as Omit<Trip, 'id'>) });
+      else if (seen) onTrip(null);
+      seen ||= snap.exists();
+    },
+    () => undefined,
+  );
 }
 
 /** Follows the trips young enough to offer their scan, newest first, only while the home screen is open. An error shows none:
