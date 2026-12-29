@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { categoriesOf, categoryMembers, subLine } from '../../shared/categories.ts';
+import { categoriesOf, categoryMembers } from '../../shared/categories.ts';
 import { suggest } from '../../shared/search.ts';
 import type { Item } from '../../shared/types.ts';
-import { ItemThumb, Layout } from '../components.tsx';
+import { ItemThumb, Layout, SubLine } from '../components.tsx';
 import { addToList, undoAddToList, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
@@ -105,7 +105,7 @@ export function Items() {
                 <ItemThumb item={item} />
                 <a className="item-text" href={`#/article/${item.id}`}>
                   <span className="item-name">{item.name}</span>
-                  {subLine(item) ? <span className="item-sub">{subLine(item)}</span> : null}
+                  <SubLine item={item} />
                 </a>
                 {item.onList ? (
                   <span className="chip chip-neutral">Dans la liste</span>

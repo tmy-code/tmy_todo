@@ -1,6 +1,6 @@
 import { MAX_PURCHASES, MAX_REFS } from './limits.ts';
 import { collator } from './text.ts';
-import type { ProductRef, RefPurchase } from './types.ts';
+import type { Item, ProductRef, RefPurchase } from './types.ts';
 
 /** A barcode as typed: spaces and dashes removed. */
 export function normalizeBarcode(s: string): string {
@@ -65,6 +65,12 @@ export function refsForChoice(refs: ProductRef[]): ProductRef[] {
   return [...refs].sort(
     (a, b) => group(a) - group(b) || (lastPurchase(b)?.at ?? 0) - (lastPurchase(a)?.at ?? 0) || collator.compare(a.name, b.name),
   );
+}
+
+/** The exact reference asked for this time, while the article is on the list. A deleted reference is ignored. */
+export function wantedRef(item: Pick<Item, 'onList' | 'refs' | 'wantedRefId'>): ProductRef | null {
+  if (!item.onList || !item.wantedRefId) return null;
+  return (item.refs ?? []).find((r) => r.id === item.wantedRefId) ?? null;
 }
 
 /** The reference to buy again: the first of `refsForChoice` that was not disliked. */

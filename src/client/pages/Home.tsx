@@ -1,7 +1,7 @@
-import { itemHref, subLine } from '../../shared/categories.ts';
+import { itemHref } from '../../shared/categories.ts';
 import { homeRows, remainingByShop, shopsWithItems } from '../../shared/shop-view.ts';
 import type { Item, Shop } from '../../shared/types.ts';
-import { CategoryChip, ForWhomChip, ItemThumb, Layout, PriorityChips } from '../components.tsx';
+import { CategoryChip, ForWhomChip, ItemThumb, Layout, PriorityChips, SubLine } from '../components.tsx';
 import { finishShopping, removeFromList, restoreItem, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
 import { formatCount, pluriel } from '../format.ts';
@@ -87,7 +87,7 @@ export function Home() {
                 <ItemThumb item={item} />
                 <a className="item-text" href={item.kind === 'category' ? `#/choisir/${item.id}` : itemHref(item)}>
                   <span className="item-name">{item.name}</span>
-                  {subLine(item) ? <span className="item-sub">{subLine(item)}</span> : null}
+                  <SubLine item={item} />
                   {item.kind === 'category' ? <CategoryChip /> : null}
                   <ForWhomChip forWhom={item.forWhom} />
                   <PriorityChips item={item} />

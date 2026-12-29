@@ -28,7 +28,11 @@ describe('categories', () => {
     expect(itemHref(cat)).toBe('#/categorie/c1');
     expect(itemHref(items[1]!)).toBe('#/article/a');
     expect(subLine(makeItem('x', { brand: 'Marque', quantity: '2' }))).toBe('Marque · 2');
-    expect(subLine(makeItem('x', { brand: 'Marque', refs: [makeRef('Réf 500 g')] }))).toBe('Réf 500 g');
+    expect(subLine(makeItem('x', { brand: 'Marque', refs: [makeRef('Réf 500 g')] }))).toBe('D’habitude : Réf 500 g');
+    const refs = [makeRef('Réf 500 g'), makeRef('Autre', { id: 'r2' })];
+    expect(subLine(makeItem('x', { refs, onList: true, wantedRefId: 'r2', quantity: '2' }))).toBe('Ce produit : Autre · 2');
+    expect(subLine(makeItem('x', { refs, onList: true, wantedRefId: 'supprimée' }))).toBe('D’habitude : Autre');
+    expect(subLine(makeItem('x', { refs, onList: false, wantedRefId: 'r2' }))).toBe('D’habitude : Autre');
   });
 });
 

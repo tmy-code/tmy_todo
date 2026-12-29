@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exactMatch, suggest } from './search.ts';
+import { exactMatch, suggest, suggestLevels } from './search.ts';
 import { makeItem, makeRef } from './test-helpers.ts';
 
 describe('suggest', () => {
@@ -70,5 +70,30 @@ describe('suggest with references', () => {
     const byRef = makeItem('Gâteau', { id: 'r', refs: [makeRef('Brioche tressée Exemple')] });
     expect(suggest([byRef, byName], 'tress').map((i) => i.id)).toEqual(['r']);
     expect(suggest([byRef, byName], 'brioche').map((i) => i.id)).toEqual(['n', 'r']);
+  });
+});
+
+describe('suggestLevels', () => {
+  const brioche = makeItem('Brioche', {
+    refs: [
+      makeRef('Marque Exemple 500 g', { id: 'r1', opinion: 'liked' }),
+      makeRef('Tressée Test', { id: 'r2' }),
+      makeRef('Sèche Test', { id: 'r3', opinion: 'disliked' }),
+      makeRef('Quatrième Test', { id: 'r4' }),
+    ],
+  });
+  const all = [brioche, makeItem('Brie'), makeItem('Brunch', { kind: 'category' })];
+  const rows = (q: string) => suggestLevels(all, q).map((s) => [s.item.name, s.ref?.id ?? null]);
+  it('shows the usual products after the best article only, never a disliked one', () => {
+    expect(rows('brio')).toEqual([['Brioche', null], ['Brioche', 'r1'], ['Brioche', 'r4']]);
+    expect(rows('bru')).toEqual([['Brunch', null]]);
+  });
+  it('puts a product named by what is typed before its article, disliked or not', () => {
+    expect(rows('brioche tres')).toEqual([['Brioche', 'r2'], ['Brioche', null]]);
+    expect(rows('exemple')).toEqual([['Brioche', 'r1'], ['Brioche', null]]);
+    expect(rows('seche')).toEqual([['Brioche', 'r3'], ['Brioche', null]]);
+  });
+  it('keeps to the limit', () => {
+    expect(suggestLevels(all, 'b', 3)).toHaveLength(3);
   });
 });

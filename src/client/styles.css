@@ -961,6 +961,11 @@ h2.section-title {
   overflow-wrap: anywhere;
 }
 
+.item-sub-wanted {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .item-note {
   font-size: 0.9rem;
   color: var(--text-2);

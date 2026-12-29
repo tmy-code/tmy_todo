@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
-import { itemHref, subLine } from '../../shared/categories.ts';
-import { exactMatch, suggest } from '../../shared/search.ts';
-import type { Item } from '../../shared/types.ts';
-import { addToList, createItemOnList, deleteItem, undoAddToList } from '../data.ts';
-import { CategoryChip, ItemThumb } from '../components.tsx';
+import { itemHref } from '../../shared/categories.ts';
+import { wantedRef } from '../../shared/product-refs.ts';
+import { exactMatch, suggestLevels, type Suggestion } from '../../shared/search.ts';
+import type { Item, ItemKind } from '../../shared/types.ts';
+import { addToList, createItemOnList, deleteItem, setWantedRef, undoAddToList } from '../data.ts';
+import { CategoryChip, ItemThumb, SubLine } from '../components.tsx';
 import { showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
 import { navigate } from '../router.ts';
@@ -55,7 +56,13 @@ export function useQuickAddInput() {
   return input;
 }
 
-/** The field at the bottom of the list: type, tap a suggestion, done. The best match sits nearest the thumb.
+/** Nothing left to add: on the list already, for that exact product when the suggestion is one. */
+function alreadyListed({ item, ref }: Suggestion): boolean {
+  return item.onList && (ref === null || item.checked || wantedRef(item)?.id === ref.id);
+}
+
+/** The field at the bottom of the list: type, tap a suggestion (a category, an article or one exact product), done. The best match
+ *  sits nearest the thumb.
  *  In a shop's view (`shopId`), the article added, new or not, is put in that shop.
  *  With `children` (the shop view's "Terminer les courses") the panel rests on one line: a "+" that opens the field, then them. */
 export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: string; children?: ReactNode }) {
@@ -64,25 +71,30 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
   const closedByButton = useRef(false);
   const input = useQuickAddInput();
   const offset = useKeyboardOffset();
-  const suggestions = suggest(items, text);
+  const suggestions = suggestLevels(items, text);
   const exact = exactMatch(items, text);
   const typed = text.trim();
 
-  function addExisting(item: Item) {
-    if (item.onList) {
+  function addExisting(suggestion: Suggestion) {
+    const { item, ref } = suggestion;
+    if (alreadyListed(suggestion)) {
       showToast(`${item.name} est déjà dans la liste`);
+    } else if (item.onList) {
+      const before = item.wantedRefId;
+      setWantedRef(item.id, ref!.id);
+      showToast(`${item.name} : ${ref!.name} demandé`, { label: 'Annuler', run: () => setWantedRef(item.id, before) });
     } else {
       const addShop = shopId && !item.shopIds.includes(shopId) ? shopId : undefined;
-      addToList(item.id, addShop);
-      showToast(`${item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(item.id, addShop) }, refine(item));
+      addToList(item.id, addShop, ref?.id);
+      showToast(`${ref ? `${item.name} : ${ref.name}` : item.name} ajouté`, { label: 'Annuler', run: () => undoAddToList(item.id, addShop) }, refine(item));
     }
     done();
   }
 
-  function addNew() {
+  function addNew(kind: ItemKind = 'article') {
     const name = typed;
-    const id = createItemOnList(name, shopId);
-    showToast(`${name} ajouté`, { label: 'Annuler', run: () => deleteItem(id) }, refine({ id, kind: 'article' }));
+    const id = createItemOnList(name, shopId, kind);
+    showToast(`${name} ajouté`, { label: 'Annuler', run: () => deleteItem(id) }, refine({ id, kind }));
     done();
   }
 
@@ -99,9 +111,9 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
     event.preventDefault();
     if (typed === '') return;
     // The Enter key takes the nearest match: "be" adds Beurre, never a new article « be » (its own row does that).
-    const best = exact ?? suggestions[0];
+    const best = exact ? { item: exact, ref: null } : suggestions[0];
     if (!best) addNew();
-    else if (best.onList && !exact) showToast(`${best.name} est déjà dans la liste`);
+    else if (alreadyListed(best) && !exact) showToast(`${best.item.name} est déjà dans la liste`);
     else addExisting(best);
   }
 
@@ -133,21 +145,24 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
         <ul className="suggestions" aria-label="Suggestions">
           {!exact ? (
             <li>
-              <button type="button" className="suggestion-main" onMouseDown={keepFocus} onClick={addNew}>
+              <button type="button" className="suggestion-main" onMouseDown={keepFocus} onClick={() => addNew()}>
                 <span className="item-name">Ajouter « {typed} » (nouvel article)</span>
+              </button>
+              <button type="button" className="button button-small" aria-label={`Ajouter la catégorie « ${typed} »`} onMouseDown={keepFocus} onClick={() => addNew('category')}>
+                Catégorie
               </button>
             </li>
           ) : null}
-          {[...suggestions].reverse().map((item) => (
-            <li key={item.id}>
-              <button type="button" className="suggestion-main" disabled={item.onList} onMouseDown={keepFocus} onClick={() => addExisting(item)}>
-                <ItemThumb item={item} />
+          {[...suggestions].reverse().map((s) => (
+            <li key={`${s.item.id}/${s.ref?.id ?? ''}`}>
+              <button type="button" className="suggestion-main" disabled={alreadyListed(s)} onMouseDown={keepFocus} onClick={() => addExisting(s)}>
+                {s.ref ? null : <ItemThumb item={s.item} />}
                 <span className="item-text">
-                  <span className="item-name">{item.name}</span>
-                  {subLine(item) ? <span className="item-sub">{subLine(item)}</span> : null}
-                  {item.kind === 'category' ? <CategoryChip /> : null}
+                  <span className="item-name">{s.ref?.name ?? s.item.name}</span>
+                  {s.ref ? <span className="item-sub">Produit · {s.item.name}</span> : <SubLine item={s.item} />}
+                  {s.item.kind === 'category' ? <CategoryChip /> : null}
                 </span>
-                {item.onList ? <span className="chip chip-neutral">Déjà dans la liste</span> : <span className="chip">Ajouter</span>}
+                {alreadyListed(s) ? <span className="chip chip-neutral">Déjà dans la liste</span> : <span className="chip">Ajouter</span>}
               </button>
             </li>
           ))}

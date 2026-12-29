@@ -184,6 +184,9 @@ export interface Item {
   refs: ProductRef[];
   /** The reference taken while the article is ticked; only counts while `checked`. Missing in older documents (read as null). */
   checkedRefId: string | null;
+  /** "Produit demandé": the exact reference to buy this time, null for any. Only counts while on the list, cleared like `urgent`.
+   *  Missing in older documents (read as null). */
+  wantedRefId: string | null;
   useCount: number;
   lastBoughtAt: number | null;
   createdAt: number;

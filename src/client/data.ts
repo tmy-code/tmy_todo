@@ -19,7 +19,7 @@ import {
 import { useSyncExternalStore } from 'react';
 import { addToListPatch, checkPatch, chooseRefPatch, finishPatch, finishTargets, newCategory, newItem, removeFromListPatch, restorePatch } from '../shared/list-actions.ts';
 import { MAX_CATEGORY_IDS, REF_NAME_MAX } from '../shared/limits.ts';
-import { addRef, appendPurchase, normalizeBarcode, removePurchase, removeRef, updateRef } from '../shared/product-refs.ts';
+import { addRef, appendPurchase, normalizeBarcode, removePurchase, removeRef, updateRef, wantedRef } from '../shared/product-refs.ts';
 import { newTrip } from '../shared/trips.ts';
 import { availableIn } from '../shared/shop-view.ts';
 import type { LegacyAislePlan } from '../shared/legacy-aisles.ts';
@@ -195,7 +195,7 @@ export function startData(householdId: string, userId: string): void {
     ),
     listen('items', col('items'), (snap) => {
       // Documents written before "urgent", the due date, "Pour qui", the rayon per shop, categories and references lack those fields.
-      const items = snap.docs.map((d) => ({ urgent: false, dueDate: null, forWhom: null, aisleByShop: {}, kind: 'article', categoryIds: [], refs: [], checkedRefId: null, ...(d.data() as Partial<Item>), id: d.id }) as Item);
+      const items = snap.docs.map((d) => ({ urgent: false, dueDate: null, forWhom: null, aisleByShop: {}, kind: 'article', categoryIds: [], refs: [], checkedRefId: null, wantedRefId: null, ...(d.data() as Partial<Item>), id: d.id }) as Item);
       items.sort((a, b) => collator.compare(a.name, b.name));
       emit({ items });
     }),
@@ -285,16 +285,23 @@ function findItem(id: string): Item | undefined {
   return state.items.find((i) => i.id === id);
 }
 
-/** Puts an item on the list; with `addShopId`, also makes it available in that shop (added from its view). */
-export function addToList(itemId: string, addShopId?: string): void {
+/** Puts an item on the list; with `addShopId`, also makes it available in that shop (added from its view); with `wantedRefId`,
+ *  asks for that exact product. */
+export function addToList(itemId: string, addShopId?: string, wantedRefId: string | null = null): void {
   const shop = addShopId ? { shopIds: arrayUnion(addShopId) } : {};
-  fire(updateDoc(itemRef(itemId), { ...addToListPatch(Date.now(), uid), useCount: increment(1), ...shop }));
+  fire(updateDoc(itemRef(itemId), { ...addToListPatch(Date.now(), uid, wantedRefId), useCount: increment(1), ...shop }));
+}
+
+/** Asks for one exact product of an article already on the list, or for any with null. */
+export function setWantedRef(itemId: string, wantedRefId: string | null): void {
+  fire(updateDoc(itemRef(itemId), { wantedRefId, updatedAt: Date.now(), updatedBy: uid }));
 }
 
 /** Creates an item known only by its name and puts it on the list, in `shopId` when added from that shop's view. Returns its id. */
-export function createItemOnList(name: string, shopId?: string): string {
+export function createItemOnList(name: string, shopId?: string, kind: ItemKind = 'article'): string {
   const id = doc(col('items')).id;
-  fire(setDoc(itemRef(id), { ...newItem(name, Date.now(), uid, true), shopIds: shopId ? [shopId] : [] }));
+  const create = kind === 'category' ? newCategory : newItem;
+  fire(setDoc(itemRef(id), { ...create(name, Date.now(), uid, true), shopIds: shopId ? [shopId] : [] }));
   return id;
 }
 
@@ -314,9 +321,10 @@ export function restoreItem(before: Item): void {
   fire(updateDoc(itemRef(before.id), restorePatch(before)));
 }
 
-/** Ticks or unticks an item bought in a shop. */
+/** Ticks or unticks an item bought in a shop. The exact product wanted counts as the one taken, until another is chosen. */
 export function setChecked(itemId: string, checked: boolean, shopId: string): void {
-  fire(updateDoc(itemRef(itemId), checkPatch(checked, shopId, Date.now(), uid)));
+  const item = findItem(itemId);
+  fire(updateDoc(itemRef(itemId), checkPatch(checked, shopId, Date.now(), uid, item ? (wantedRef(item)?.id ?? null) : null)));
 }
 
 /** Clears what was ticked (in one shop, or everywhere when `shopId` is null) from the list, in one batch. */
@@ -536,7 +544,7 @@ export function chooseFromCategory(
       if (category?.urgent && !a.urgent) patch.urgent = true;
       if (category?.dueDate && !a.dueDate) patch.dueDate = category.dueDate;
     } else {
-      Object.assign(patch, checkPatch(true, shopId, now, uid));
+      Object.assign(patch, checkPatch(true, shopId, now, uid, wantedRef(a)?.id ?? null));
       if (!availableIn(a, shopId)) {
         patch.shopIds = arrayUnion(shopId);
         undoExtra.shopIds = arrayRemove(shopId);
