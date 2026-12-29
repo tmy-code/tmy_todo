@@ -1,8 +1,9 @@
 import { collection, doc, getDoc, getDocFromCache, getDocs, getDocsFromCache, limit, orderBy, query, where, writeBatch, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore';
-import { REF_NAME_MAX } from '../shared/limits.ts';
+import { newItem } from '../shared/list-actions.ts';
+import { MAX_TRIP_LINES, REF_NAME_MAX } from '../shared/limits.ts';
 import { normalizeBarcode } from '../shared/product-refs.ts';
-import { retentionCutoff, tripScanWrite } from '../shared/trips.ts';
-import type { ProductRef, Trip } from '../shared/types.ts';
+import { retentionCutoff, tripScanWrite, type ScanTarget } from '../shared/trips.ts';
+import type { Item, ProductRef, Trip } from '../shared/types.ts';
 import { fireWrite, getDataState, itemDocRef, refsPatch, writeContext } from './data.ts';
 import { db } from './firebase.ts';
 
@@ -63,17 +64,25 @@ export function purgeOldTrips(): void {
     .catch(() => undefined);
 }
 
-/** Records a scanned product on a trip line: the reference, its purchase (no duplicate) and the line, in one batch. */
+/** Records a scanned product on a trip: the reference, its purchase (no duplicate) and the line, in one batch. An article that was
+ *  not on the list gets a line of its own; the shopping list itself is left alone. */
 export function applyTripScan(
   trip: Trip,
-  lineIndex: number,
+  target: ScanTarget,
   barcode: string,
   choice: { refId: string } | { name: string },
-): { trip: Trip } | { error: 'max-refs' | 'not-found' } {
-  const line = trip.lines[lineIndex];
-  const item = line ? getDataState().items.find((i) => i.id === line.itemId) : undefined;
+): { trip: Trip } | { error: 'max-refs' | 'max-lines' | 'not-found' } {
+  const { hid, uid } = writeContext();
+  const itemId = 'lineIndex' in target ? trip.lines[target.lineIndex]?.itemId : 'itemId' in target ? target.itemId : undefined;
+  const item: Item | undefined =
+    'newName' in target
+      ? { id: doc(collection(db, 'households', hid, 'items')).id, ...newItem(target.newName, Date.now(), uid, false) }
+      : getDataState().items.find((i) => i.id === itemId);
   if (!item) return { error: 'not-found' };
-  const { hid } = writeContext();
+  const extra = !('lineIndex' in target);
+  if (extra && trip.lines.length >= MAX_TRIP_LINES) return { error: 'max-lines' };
+  const lineIndex = extra ? trip.lines.length : target.lineIndex;
+  const withLine: Trip = extra ? { ...trip, lines: [...trip.lines, { itemId: item.id, name: item.name, refId: null, barcode: '' }] } : trip;
   const choiceArg: { refId: string } | { newRef: ProductRef } =
     'refId' in choice
       ? choice
@@ -89,14 +98,18 @@ export function applyTripScan(
         };
   let write;
   try {
-    write = tripScanWrite(trip, lineIndex, item, barcode, choiceArg);
+    write = tripScanWrite(withLine, lineIndex, item, barcode, choiceArg);
   } catch (e) {
     if (e instanceof Error && e.message === 'max-refs') return { error: 'max-refs' };
     throw e;
   }
   if (write.refs || write.lines) {
     const batch = writeBatch(db);
-    if (write.refs) batch.update(itemDocRef(item.id), refsPatch(write.refs));
+    const bought = extra ? { lastBoughtAt: Math.max(item.lastBoughtAt ?? 0, trip.date) } : {};
+    if ('newName' in target) {
+      const { id, ...fields } = item;
+      batch.set(itemDocRef(id), { ...fields, ...bought, refs: write.refs ?? [] });
+    } else if (write.refs || extra) batch.update(itemDocRef(item.id), refsPatch(write.refs ?? item.refs ?? [], bought));
     if (write.lines) batch.update(doc(tripsCol(), trip.id), { lines: write.lines });
     fireWrite(batch.commit());
   }

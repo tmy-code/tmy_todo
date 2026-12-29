@@ -25,9 +25,18 @@ export function retentionCutoff(now: number): number {
   return now - TRIP_RETENTION_DAYS * 24 * 3600 * 1000;
 }
 
-export type ScanMatch = { kind: 'ref'; lineIndex: number; refId: string } | { kind: 'pick'; name: string | null };
+/** The article a scan is for: a line of the trip, a known article bought without being on the list, or a new one. */
+export type ScanTarget = { lineIndex: number } | { itemId: string } | { newName: string };
 
-/** Which line of a trip a scanned barcode belongs to: by barcode, then by catalogue name; else the user picks. */
+export type ScanMatch = { kind: 'ref'; target: { lineIndex: number } | { itemId: string }; refId: string } | { kind: 'pick'; name: string | null };
+
+/** The line of an article already in the trip, else the article itself. */
+export function targetFor(lines: TripLine[], itemId: string): { lineIndex: number } | { itemId: string } {
+  const lineIndex = lines.findIndex((l) => l.itemId === itemId);
+  return lineIndex === -1 ? { itemId } : { lineIndex };
+}
+
+/** What a scanned barcode belongs to: a line by barcode, then by catalogue name, then any article by barcode; else the user picks. */
 export function matchScan(lines: TripLine[], items: Item[], catalogue: ProductCatalogue | undefined, barcode: string): ScanMatch {
   const code = normalizeBarcode(barcode);
   const live = lines.flatMap((line, lineIndex) => {
@@ -36,15 +45,19 @@ export function matchScan(lines: TripLine[], items: Item[], catalogue: ProductCa
   });
   for (const l of live) {
     const ref = code === '' ? undefined : l.refs.find((r) => r.barcode === code);
-    if (ref) return { kind: 'ref', lineIndex: l.lineIndex, refId: ref.id };
+    if (ref) return { kind: 'ref', target: { lineIndex: l.lineIndex }, refId: ref.id };
   }
   const name = catalogueName(catalogue, code);
   if (name) {
     const key = normalize(name);
     for (const l of live) {
       const ref = l.refs.find((r) => normalize(r.name) === key);
-      if (ref) return { kind: 'ref', lineIndex: l.lineIndex, refId: ref.id };
+      if (ref) return { kind: 'ref', target: { lineIndex: l.lineIndex }, refId: ref.id };
     }
+  }
+  for (const item of code === '' ? [] : items) {
+    const ref = item.kind === 'category' ? undefined : (item.refs ?? []).find((r) => r.barcode === code);
+    if (ref) return { kind: 'ref', target: { itemId: item.id }, refId: ref.id };
   }
   return { kind: 'pick', name };
 }

@@ -99,9 +99,16 @@ export function ShopView({ shopId }: { shopId: string }) {
   }
 
   function finish() {
-    const { count, undo } = finishShopping(shopId);
-    showToast(`${count} ${pluriel(count, 'article retiré', 'articles retirés')} de la liste`, { label: 'Annuler', run: undo });
-    navigate('/');
+    const { count, tripId, undo } = finishShopping(shopId);
+    const trip = `/historique/${tripId}`;
+    const takeBack = () => {
+      undo();
+      // The trip is gone with it: do not leave its screen open.
+      if (window.location.hash === `#${trip}`) navigate('/', { replace: true });
+    };
+    showToast(`${count} ${pluriel(count, 'article retiré', 'articles retirés')} de la liste`, { label: 'Annuler', run: takeBack });
+    // Replaces the shop's screen, so Back goes home.
+    navigate(tripId ? trip : '/', { replace: true });
   }
 
   return (

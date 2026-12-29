@@ -11,7 +11,8 @@ The household wants to see each shopping trip (when, where, what), note afterwar
 A collection `households/{hid}/trips/{tripId}`: one document per « Terminer les courses », `{date, shopId, finishedBy, lines[{itemId, name, refId, barcode}]}` (`date` is the client epoch ms of the finish, at most 200 lines). `finishShopping` writes it in the same batch as the item patches, and Annuler deletes it in the same batch.
 
 - The screens « Historique » (`/historique`) and « Sortie » (`/historique/<id>`) read trips on demand, cache first then server, 20 per page. There is no listener: still six.
-- « Scanner les produits » (Android app) matches a scan to a line, or creates a reference, records the purchase on the reference without duplicate (`insertPurchase`, same `at` as the trip) and updates the line, in one batch.
+- « Scanner les produits » (Android app) matches a scan to a line, or creates a reference, records the purchase on the reference without duplicate (`insertPurchase`, same `at` as the trip) and updates the line, in one batch. The scanner opens again after each product until it is closed. A product bought without being on the list adds a line.
+- « Terminer les courses » in a shop opens the new trip, so the scan is one tap away.
 - The app keeps one year: when the history screen opens, once per session and online, trips older than 365 days are deleted (up to 100).
 - The NAS container builds a yearly archive (`archive/courses-<year>.json` and `.csv` for Excel) from each night's export folder, so it costs no Firestore read. Archived trips are never removed.
 - A category can no longer be ticked on its own in a shop: the user picks at least one article (or types one). Unticking an already ticked category still works, and `newTrip` leaves categories out as a safety net for older apps.
