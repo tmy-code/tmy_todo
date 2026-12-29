@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { subLine } from '../shared/categories.ts';
 import { forWhomLabel } from '../shared/for-whom.ts';
 import { dueLabel, todayKey } from '../shared/priority.ts';
+import { wantedRef } from '../shared/product-refs.ts';
 import type { Item, ItemKind } from '../shared/types.ts';
 import { dismissWriteError, useData, writeContext } from './data.ts';
 import { confirmAction, dismissToast, useFeedback } from './feedback.ts';
@@ -321,6 +323,12 @@ export function ItemThumb({ item }: { item: Pick<Item, 'thumb'> & { kind?: ItemK
     );
   }
   return item.thumb ? <img className="thumb" src={item.thumb} alt="" loading="lazy" /> : null;
+}
+
+/** Under an item's name: the exact product wanted (bright, it must be seen in the shop), or the usual one, then the quantity. */
+export function SubLine({ item }: { item: Item }) {
+  const text = subLine(item);
+  return text ? <span className={`item-sub${wantedRef(item) ? ' item-sub-wanted' : ''}`}>{text}</span> : null;
 }
 
 /** Marks a row that is a category, not an article. */

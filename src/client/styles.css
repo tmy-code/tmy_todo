@@ -961,6 +961,11 @@ h2.section-title {
   overflow-wrap: anywhere;
 }
 
+.item-sub-wanted {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .item-note {
   font-size: 0.9rem;
   color: var(--text-2);
@@ -1718,7 +1723,7 @@ body:has(.quick-add) .toast-host {
   margin-top: 8px;
 }
 
-/* Categories: a row to pick in "Choisir", and the "Référence prise ?" strip under a ticked row. */
+/* Categories: a row to pick in "Choisir", and the "Produit pris ?" strip under a ticked row. */
 .choice-chip.pick-row {
   width: 100%;
   min-height: 56px;

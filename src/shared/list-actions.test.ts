@@ -56,6 +56,22 @@ describe('finishPatch and restorePatch', () => {
   });
 });
 
+describe('exact product wanted', () => {
+  const wanted = makeItem('a', { onList: true, wantedRefId: 'r1', refs: [makeRef('M', { id: 'r1' })] });
+  it('is set when adding, and cleared by a plain add, a removal and a finish', () => {
+    expect(addToListPatch(1, 'u', 'r1').wantedRefId).toBe('r1');
+    expect(addToListPatch(1, 'u').wantedRefId).toBeNull();
+    expect(removeFromListPatch(1, 'u').wantedRefId).toBeNull();
+    expect(finishPatch(wanted, 1, 'u').wantedRefId).toBeNull();
+    expect({ ...wanted, ...finishPatch(wanted, 1, 'u'), ...restorePatch(wanted) }).toEqual(wanted);
+  });
+  it('survives a tick, which notes it as taken, and an untick', () => {
+    const ticked = { ...wanted, ...checkPatch(true, 's1', 1, 'u', 'r1') };
+    expect(ticked).toMatchObject({ checkedRefId: 'r1', wantedRefId: 'r1' });
+    expect({ ...ticked, ...checkPatch(false, 's1', 2, 'u') }).toMatchObject({ checkedRefId: null, wantedRefId: 'r1' });
+  });
+});
+
 describe('newItem', () => {
   it('builds a complete item from a name', () => {
     const item = newItem('  Crème fraîche ', 5, 'u', true);

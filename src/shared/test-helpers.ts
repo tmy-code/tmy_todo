@@ -29,6 +29,7 @@ export function makeItem(name: string, over: Partial<Item> = {}): Item {
     categoryIds: [],
     refs: [],
     checkedRefId: null,
+    wantedRefId: null,
     useCount: 0,
     lastBoughtAt: null,
     createdAt: 1,

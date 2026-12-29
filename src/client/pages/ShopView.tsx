@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { itemHref, subLine } from '../../shared/categories.ts';
+import { itemHref } from '../../shared/categories.ts';
 import { MAX_REFS, REF_NAME_MAX } from '../../shared/limits.ts';
 import { refsForChoice } from '../../shared/product-refs.ts';
 import { shopSections } from '../../shared/shop-view.ts';
 import type { Item } from '../../shared/types.ts';
-import { CategoryChip, ForWhomChip, ItemThumb, Layout, NotFound, PriorityChips } from '../components.tsx';
+import { CategoryChip, ForWhomChip, ItemThumb, Layout, NotFound, PriorityChips, SubLine } from '../components.tsx';
 import { addProductRef, chooseRef, finishShopping, setChecked, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
 import { pluriel } from '../format.ts';
@@ -12,19 +12,28 @@ import { Icon } from '../icons.tsx';
 import { navigate } from '../router.ts';
 import { QuickAdd } from './QuickAdd.tsx';
 
-/** "Référence prise ?": under a ticked article, a tap on the reference that went in the basket. */
+/** "Produit pris ?": under a ticked article, a tap on the reference that went in the basket. */
 function RefStrip({ item, onClose }: { item: Item; onClose: () => void }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
+  // An exact product was wanted: ticking noted it already, so only offer to correct it.
+  const [asking, setAsking] = useState(item.checkedRefId === null);
+  const taken = item.refs.find((r) => r.id === item.checkedRefId);
   const refs = refsForChoice(item.refs ?? []);
   const box = useRef<HTMLDivElement>(null);
   // On the last rows the strip opens under the bottom panel (Ajouter un article, Terminer): bring it into view.
   useEffect(() => {
     box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [adding]);
+  }, [adding, asking]);
 
   function pick(refId: string) {
     chooseRef(item.id, refId);
+    onClose();
+  }
+
+  /** Another product was taken but not named: the wanted one must not be recorded as bought. */
+  function later() {
+    if (taken) chooseRef(item.id, null);
     onClose();
   }
 
@@ -34,10 +43,20 @@ function RefStrip({ item, onClose }: { item: Item; onClose: () => void }) {
     onClose();
   }
 
+  if (!asking && taken) {
+    return (
+      <div className="ref-strip" ref={box}>
+        <button type="button" className="choice-chip" onClick={() => setAsking(true)}>
+          J’ai pris un autre produit
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="ref-strip" ref={box}>
-      <span className="field-label">Référence prise ?</span>
-      <div className="choice-chips" role="group" aria-label="Référence prise">
+      <span className="field-label">Produit pris ?</span>
+      <div className="choice-chips" role="group" aria-label="Produit pris">
         {refs.map((r) => (
           <button key={r.id} type="button" className="choice-chip" onClick={() => pick(r.id)}>
             {r.name}
@@ -49,14 +68,14 @@ function RefStrip({ item, onClose }: { item: Item; onClose: () => void }) {
             Autre
           </button>
         ) : null}
-        <button type="button" className="choice-chip" onClick={onClose}>
+        <button type="button" className="choice-chip" onClick={later}>
           Plus tard
         </button>
       </div>
       {adding ? (
         <div className="actions">
           <input
-            aria-label="Nom de la référence"
+            aria-label="Nom du produit"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
@@ -93,7 +112,8 @@ export function ShopView({ shopId }: { shopId: string }) {
       return;
     }
     setChecked(item.id, !item.checked, shopId);
-    // Ticking an article that has references or belongs to a category asks which reference went in the basket.
+    // Ticking an article that has references or belongs to a category asks which reference went in the basket
+    // (or, when an exact one was wanted, notes it and offers to correct it).
     const asks = !item.checked && item.kind !== 'category' && ((item.refs ?? []).length > 0 || (item.categoryIds ?? []).length > 0);
     setChooserFor(asks ? item.id : null);
   }
@@ -144,7 +164,7 @@ export function ShopView({ shopId }: { shopId: string }) {
                     <ItemThumb item={item} />
                     <span className="item-text">
                       <span className="item-name">{item.name}</span>
-                      {subLine(item) ? <span className="item-sub">{subLine(item)}</span> : null}
+                      <SubLine item={item} />
                       {item.kind === 'category' ? <CategoryChip /> : null}
                       {item.checked && item.checkedRefId ? (
                         <span className="chip-row">

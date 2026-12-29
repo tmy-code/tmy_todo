@@ -7,23 +7,23 @@ import { normalize } from './text.ts';
 export type Patch = Partial<Omit<Item, 'id' | 'useCount'>>;
 
 const UNCHECKED = { checked: false, checkedAt: null, checkedBy: null, checkedShopId: null, checkedRefId: null } as const;
-/** "Urgent" and the due date belong to one time on the list: cleared once bought or taken off. */
-const NO_PRIORITY = { urgent: false, dueDate: null } as const;
+/** "Urgent", the due date and the exact product wanted belong to one time on the list: cleared once bought or taken off. */
+const ONE_TIME_CLEARED = { urgent: false, dueDate: null, wantedRefId: null } as const;
 
-/** Puts an item on the shopping list, freshly unticked. */
-export function addToListPatch(now: number, uid: string): Patch {
-  return { onList: true, ...UNCHECKED, listAddedAt: now, listAddedBy: uid, updatedAt: now, updatedBy: uid };
+/** Puts an item on the shopping list, freshly unticked; with `wantedRefId`, that exact product is wanted. */
+export function addToListPatch(now: number, uid: string, wantedRefId: string | null = null): Patch {
+  return { onList: true, ...UNCHECKED, wantedRefId, listAddedAt: now, listAddedBy: uid, updatedAt: now, updatedBy: uid };
 }
 
 /** Takes an item off the list without buying it. */
 export function removeFromListPatch(now: number, uid: string): Patch {
-  return { onList: false, ...UNCHECKED, ...NO_PRIORITY, updatedAt: now, updatedBy: uid };
+  return { onList: false, ...UNCHECKED, ...ONE_TIME_CLEARED, updatedAt: now, updatedBy: uid };
 }
 
-/** Ticks or unticks an item, remembering in which shop. */
-export function checkPatch(checked: boolean, shopId: string, now: number, uid: string): Patch {
+/** Ticks or unticks an item, remembering in which shop and, when it is already known, which reference was taken. */
+export function checkPatch(checked: boolean, shopId: string, now: number, uid: string, refId: string | null = null): Patch {
   if (!checked) return { ...UNCHECKED, updatedAt: now, updatedBy: uid };
-  return { checked: true, checkedAt: now, checkedBy: uid, checkedShopId: shopId, checkedRefId: null, updatedAt: now, updatedBy: uid };
+  return { checked: true, checkedAt: now, checkedBy: uid, checkedShopId: shopId, checkedRefId: refId, updatedAt: now, updatedBy: uid };
 }
 
 /** The items "Terminer les courses" clears: those ticked in that shop, or every ticked item when no shop is given. */
@@ -36,7 +36,7 @@ export function finishPatch(item: Item, now: number, uid: string): Patch {
   const at = item.checkedAt ?? now;
   // The purchase of the reference taken is recorded in the same write, so Annuler undoes it too.
   const refs = item.checkedRefId ? { refs: appendPurchase(item.refs ?? [], item.checkedRefId, { at, shopId: item.checkedShopId }) } : {};
-  return { onList: false, ...UNCHECKED, ...NO_PRIORITY, ...refs, lastBoughtAt: at, updatedAt: now, updatedBy: uid };
+  return { onList: false, ...UNCHECKED, ...ONE_TIME_CLEARED, ...refs, lastBoughtAt: at, updatedAt: now, updatedBy: uid };
 }
 
 /** The list fields exactly as they were, to undo a removal or a "Terminer les courses". */
@@ -53,6 +53,7 @@ export function restorePatch(item: Item): Patch {
     ...(item.checked && item.checkedRefId ? { refs: item.refs } : {}),
     urgent: item.urgent,
     dueDate: item.dueDate,
+    wantedRefId: item.wantedRefId ?? null,
     lastBoughtAt: item.lastBoughtAt,
     updatedAt: item.updatedAt,
     updatedBy: item.updatedBy,
@@ -96,6 +97,7 @@ export function newItem(name: string, now: number, uid: string, onList: boolean)
     categoryIds: [],
     refs: [],
     checkedRefId: null,
+    wantedRefId: null,
     useCount: onList ? 1 : 0,
     lastBoughtAt: null,
     createdAt: now,

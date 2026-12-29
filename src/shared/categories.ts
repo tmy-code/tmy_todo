@@ -1,5 +1,5 @@
 import { collator } from './text.ts';
-import { preferredRef } from './product-refs.ts';
+import { preferredRef, wantedRef } from './product-refs.ts';
 import type { Item } from './types.ts';
 
 export function isCategory(i: Pick<Item, 'kind'>): boolean {
@@ -54,8 +54,10 @@ export function itemHref(item: Pick<Item, 'id' | 'kind'>): string {
   return item.kind === 'category' ? `#/categorie/${item.id}` : `#/article/${item.id}`;
 }
 
-/** The line under an item's name: the reference to buy again (or the brand), then the quantity. */
+/** The line under an item's name: the exact product wanted, else the usual one (or the brand), then the quantity. */
 export function subLine(item: Item): string {
-  const first = preferredRef(item.refs ?? [])?.name || item.brand;
+  const wanted = wantedRef(item);
+  const usual = preferredRef(item.refs ?? []);
+  const first = wanted ? `Ce produit : ${wanted.name}` : usual ? `D’habitude : ${usual.name}` : item.brand;
   return [first, item.quantity].filter(Boolean).join(' · ');
 }

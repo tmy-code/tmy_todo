@@ -31,6 +31,8 @@ describe('items: categories and product references', () => {
     await assertSucceeds(setDoc(member(), { ...base, refs: Array.from({ length: 10 }, (_, i) => ref(i)) }));
     await assertSucceeds(setDoc(member(), { ...base, checkedRefId: null }));
     await assertSucceeds(setDoc(member(), { ...base, checkedRefId: 'r1' }));
+    await assertSucceeds(setDoc(member(), { ...base, wantedRefId: null }));
+    await assertSucceeds(setDoc(member(), { ...base, wantedRefId: 'r1' }));
   });
 
   it('accepts arrayUnion on categoryIds of an existing item', async () => {
@@ -39,7 +41,7 @@ describe('items: categories and product references', () => {
     await assertSucceeds(updateDoc(member(), { categoryIds: arrayUnion('c2') }));
   });
 
-  it('refuses a wrong kind, too many ids or references, and a bad checkedRefId', async () => {
+  it('refuses a wrong kind, too many ids or references, and a bad checkedRefId or wantedRefId', async () => {
     for (const bad of [
       { kind: 'other' },
       { categoryIds: Array.from({ length: 21 }, (_, i) => `c${i}`) },
@@ -48,6 +50,8 @@ describe('items: categories and product references', () => {
       { refs: 'x' },
       { checkedRefId: 5 },
       { checkedRefId: 'a'.repeat(129) },
+      { wantedRefId: 5 },
+      { wantedRefId: 'a'.repeat(129) },
     ]) await assertFails(setDoc(member(), { ...base, ...bad }));
   });
 

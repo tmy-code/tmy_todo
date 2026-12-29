@@ -40,7 +40,8 @@ The app is in French; code uses the English names on the right. Use the French w
 | Achats | `purchases` | When (and where) a reference was bought, at most 12, recorded by « Terminer les courses ». |
 | Catalogue des produits | `household.products`, `rememberProduct` | The household's barcode → product name list, shared by both phones; filled by scans and saved references (ADR 0010). |
 | Code-barres | `barcode` | The digits of a reference's barcode (8, 12, 13 or 14), typed or scanned with « Scanner le code-barres » (Android app only). A scan fills an empty name from the catalogue, else from Open Food Facts (`lookupProductName`). |
-| Référence prise | `checkedRefId` | The reference taken while the article is ticked. |
+| Produit demandé, « Ce produit : … » | `wantedRefId`, `wantedRef` | The exact reference to buy this time. Without one, « D’habitude : … » only recalls the usual reference (`preferredRef`). Cleared like `urgent`. |
+| Produit pris | `checkedRefId` | The reference taken while the article is ticked. |
 | Acheté il y a… | `formatSince` | How long ago an article was last bought (« Jamais acheté » if never). |
 | Foyer | `household` | The two people who share the list. Both members see shared tasks. |
 | Coché, Acheté | `checked` | An article ticked in a shop while shopping. |
@@ -50,7 +51,7 @@ The app is in French; code uses the English names on the right. Use the French w
 | Autres personnes | `household.otherNames` | People of the household without an account (a child…), added in Réglages, who can be chosen in « Pour qui ». |
 | Terminer les courses | `finishShopping` | Takes the articles ticked in this shop off the list. |
 | Magasins (Courses) | shop picker | The home screen's buttons, on one line that scrolls sideways on a phone: one per shop with articles on the list (a shop with none is left out), physical shops first, then online shops, marked « En ligne ». |
-| Ajout rapide | quick add (`QuickAdd`) | The field at the bottom of the home screen. In a shop it opens from the « + » next to « Terminer les courses ». |
+| Ajout rapide | quick add (`QuickAdd`, `suggestLevels`) | The field at the bottom of the home screen. It suggests categories, articles and exact products (« Produit »), and creates an article or a category. In a shop it opens from the « + » next to « Terminer les courses ». |
 | Ajouter une tâche | `TaskQuickAdd`, `parseTask` | The field at the bottom of Tâches. It reads natural French (« demain 9h », « pendant 45 min », « avant vendredi », `@lieu`, `#perso`, `!moi`) into the task's fields; recognized words are highlighted and shown as chips that can be dismissed. |
 | Magasin non choisi | no shop (`shopIds` empty) | An article with no shop appears in every shop, under this heading. |
 | Plus de détails | `ItemForm` | The folded part of the article form: Photo, Marque, Note, Catégories, Références. Closed, it names what is filled. |

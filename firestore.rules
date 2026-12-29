@@ -206,7 +206,9 @@ service cloud.firestore {
             && request.resource.data.get('categoryIds', []) is list && request.resource.data.get('categoryIds', []).size() <= 20
             && request.resource.data.get('refs', []) is list && request.resource.data.get('refs', []).size() <= 10
             && (request.resource.data.get('checkedRefId', null) == null
-              || (request.resource.data.checkedRefId is string && request.resource.data.checkedRefId.size() <= 128))))
+              || (request.resource.data.checkedRefId is string && request.resource.data.checkedRefId.size() <= 128))
+            && (request.resource.data.get('wantedRefId', null) == null
+              || (request.resource.data.wantedRefId is string && request.resource.data.wantedRefId.size() <= 128))))
         && (coll != 'photos' || request.method == 'delete'
           || request.resource.data.data.size() <= 300000);
     }

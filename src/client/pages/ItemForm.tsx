@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { categoriesOf, isCategory, knownCategoryIds } from '../../shared/categories.ts';
 import { MAX_CATEGORY_IDS } from '../../shared/limits.ts';
 import { itemChanges } from '../../shared/list-actions.ts';
+import { refsForChoice, wantedRef } from '../../shared/product-refs.ts';
 import type { ItemFields } from '../../shared/types.ts';
 import { useAutoSave } from '../auto-save.ts';
 import { confirmDelete, Field, FormError, ItemThumb, Layout, MultiSelect, NotFound, SaveButton } from '../components.tsx';
-import { addToList, createItem, deleteItem, loadPhoto, removeFromList, restoreItem, undoAddToList, updateItem, useData, type PhotoChange } from '../data.ts';
+import { addToList, createItem, deleteItem, loadPhoto, removeFromList, restoreItem, setWantedRef, undoAddToList, updateItem, useData, type PhotoChange } from '../data.ts';
 import { confirmAction, showToast } from '../feedback.ts';
 import { Icon } from '../icons.tsx';
 import { setLeaveGuard, pickPhoto } from '../native.ts';
@@ -177,6 +178,18 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
               {item.onList ? 'Retirer de la liste' : 'Ajouter à la liste'}
             </button>
           </div>
+        ) : null}
+        {item?.onList && item.refs.length > 0 ? (
+          <Field label="Produit demandé" hint="Pour cette fois seulement">
+            <select value={wantedRef(item)?.id ?? ''} onChange={(e) => setWantedRef(item.id, e.target.value || null)}>
+              <option value="">N’importe lequel</option>
+              {refsForChoice(item.refs).map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </Field>
         ) : null}
         <Field label="Nom" error={itemId && fields.name.trim() === '' ? 'Donne un nom à l’article. En attendant, l’ancien est gardé.' : nameError}>
           <input
