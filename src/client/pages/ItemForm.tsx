@@ -204,12 +204,12 @@ export function ItemForm({ itemId }: { itemId: string | null }) {
           />
         </Field>
 
+        <PriorityFields fields={fields} set={set} />
         <ShopFields fields={fields} set={set} newShop={newShop} setNewShop={setNewShop} />
         <AisleFields fields={fields} set={set} />
         <Field label="Quantité">
           <input placeholder="Par ex. 2 × 500 g" value={fields.quantity} onChange={(e) => set('quantity', e.target.value)} autoComplete="off" />
         </Field>
-        <PriorityFields fields={fields} set={set} />
         <ForWhomField fields={fields} set={set} />
 
         <details

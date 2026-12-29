@@ -149,12 +149,12 @@ export function CategoryForm({ itemId }: { itemId: string | null }) {
           />
         </Field>
 
+        <PriorityFields fields={fields} set={set} />
         <ShopFields fields={fields} set={set} newShop={newShop} setNewShop={setNewShop} />
         <AisleFields fields={fields} set={set} />
         <Field label="Quantité" hint="Par exemple « 2 »">
           <input value={fields.quantity} onChange={(e) => set('quantity', e.target.value)} autoComplete="off" />
         </Field>
-        <PriorityFields fields={fields} set={set} />
         <ForWhomField fields={fields} set={set} />
 
         <div className="field">
