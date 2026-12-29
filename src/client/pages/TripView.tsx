@@ -174,6 +174,11 @@ export function TripView({ tripId }: { tripId: string }) {
 
   const articles = items.filter((i) => i.kind !== 'category');
   const otherName = other.trim();
+  /** The article typed in « Autre article »: the one of that name, or a new one. */
+  function pickOther() {
+    const same = exactMatch(articles, otherName);
+    void pick(same ? targetFor(shown.lines, same.id) : { newName: otherName });
+  }
 
   const asksName = pending !== null && pending.target !== null && !pending.looking;
 
@@ -195,6 +200,38 @@ export function TripView({ tripId }: { tripId: string }) {
         <section className="field">
           <h2 className="section-title">Quel article ?</h2>
           <p className="muted">{pending.name ?? pending.code}</p>
+          {/* Above the trip's articles: under a long list, the field and its suggestions would be off screen. */}
+          <Field label="Autre article" hint="Acheté sans être sur la liste">
+            <input
+              value={other}
+              onChange={(e) => setOther(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && otherName !== '') pickOther();
+              }}
+              autoComplete="off"
+              autoCapitalize="sentences"
+              maxLength={80}
+              enterKeyHint="done"
+            />
+          </Field>
+          {otherName !== '' ? (
+            <ul className="suggestions" aria-label="Suggestions">
+              {suggest(articles, otherName).map((item) => (
+                <li key={item.id}>
+                  <button type="button" className="suggestion-main" onClick={() => void pick(targetFor(shown.lines, item.id))}>
+                    <span className="item-name">{item.name}</span>
+                  </button>
+                </li>
+              ))}
+              {!exactMatch(articles, otherName) ? (
+                <li>
+                  <button type="button" className="suggestion-main" onClick={pickOther}>
+                    <span className="item-name">Ajouter « {otherName} » (nouvel article)</span>
+                  </button>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
           <ul className="list">
             {shown.lines.map((line, i) => {
               const item = items.find((it) => it.id === line.itemId);
@@ -209,27 +246,6 @@ export function TripView({ tripId }: { tripId: string }) {
               );
             })}
           </ul>
-          <Field label="Autre article" hint="Acheté sans être sur la liste">
-            <input value={other} onChange={(e) => setOther(e.target.value)} autoComplete="off" autoCapitalize="sentences" maxLength={80} />
-          </Field>
-          {otherName !== '' ? (
-            <ul className="suggestions" aria-label="Suggestions">
-              {suggest(articles, otherName).map((item) => (
-                <li key={item.id}>
-                  <button type="button" className="suggestion-main" onClick={() => void pick(targetFor(shown.lines, item.id))}>
-                    <span className="item-name">{item.name}</span>
-                  </button>
-                </li>
-              ))}
-              {!exactMatch(articles, otherName) ? (
-                <li>
-                  <button type="button" className="suggestion-main" onClick={() => void pick({ newName: otherName })}>
-                    <span className="item-name">Ajouter « {otherName} » (nouvel article)</span>
-                  </button>
-                </li>
-              ) : null}
-            </ul>
-          ) : null}
           <div className="actions">
             <button type="button" className="button" onClick={() => setPending(null)}>
               Annuler
