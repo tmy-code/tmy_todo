@@ -292,9 +292,11 @@ export function addToList(itemId: string, addShopId?: string, wantedRefId: strin
   fire(updateDoc(itemRef(itemId), { ...addToListPatch(Date.now(), uid, wantedRefId), useCount: increment(1), ...shop }));
 }
 
-/** Asks for one exact product of an article already on the list, or for any with null. */
-export function setWantedRef(itemId: string, wantedRefId: string | null): void {
-  fire(updateDoc(itemRef(itemId), { wantedRefId, updatedAt: Date.now(), updatedBy: uid }));
+/** Asks for one exact product of an article already on the list, or for any with null. `shop` also makes the article available
+ *  in a shop (asked from its view), or takes that back. */
+export function setWantedRef(itemId: string, wantedRefId: string | null, shop?: { add: string } | { remove: string }): void {
+  const shopIds = shop ? { shopIds: 'add' in shop ? arrayUnion(shop.add) : arrayRemove(shop.remove) } : {};
+  fire(updateDoc(itemRef(itemId), { wantedRefId, ...shopIds, updatedAt: Date.now(), updatedBy: uid }));
 }
 
 /** Creates an item known only by its name and puts it on the list, in `shopId` when added from that shop's view. Returns its id. */

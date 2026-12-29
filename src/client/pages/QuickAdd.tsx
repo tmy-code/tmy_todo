@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type Reac
 import { itemHref } from '../../shared/categories.ts';
 import { wantedRef } from '../../shared/product-refs.ts';
 import { exactMatch, suggestLevels, type Suggestion } from '../../shared/search.ts';
+import { availableIn } from '../../shared/shop-view.ts';
 import type { Item, ItemKind } from '../../shared/types.ts';
 import { addToList, createItemOnList, deleteItem, setWantedRef, undoAddToList } from '../data.ts';
 import { CategoryChip, ItemThumb, SubLine } from '../components.tsx';
@@ -81,8 +82,10 @@ export function QuickAdd({ items, shopId, children }: { items: Item[]; shopId?: 
       showToast(`${item.name} est déjà dans la liste`);
     } else if (item.onList) {
       const before = item.wantedRefId;
-      setWantedRef(item.id, ref!.id);
-      showToast(`${item.name} : ${ref!.name} demandé`, { label: 'Annuler', run: () => setWantedRef(item.id, before) });
+      // An article meant for other shops would not show up in this one.
+      const addShop = shopId && !availableIn(item, shopId) ? shopId : undefined;
+      setWantedRef(item.id, ref!.id, addShop ? { add: addShop } : undefined);
+      showToast(`${item.name} : ${ref!.name} demandé`, { label: 'Annuler', run: () => setWantedRef(item.id, before, addShop ? { remove: addShop } : undefined) });
     } else {
       const addShop = shopId && !item.shopIds.includes(shopId) ? shopId : undefined;
       addToList(item.id, addShop, ref?.id);

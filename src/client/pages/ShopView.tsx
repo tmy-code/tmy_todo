@@ -12,7 +12,7 @@ import { Icon } from '../icons.tsx';
 import { navigate } from '../router.ts';
 import { QuickAdd } from './QuickAdd.tsx';
 
-/** "Référence prise ?": under a ticked article, a tap on the reference that went in the basket. */
+/** "Produit pris ?": under a ticked article, a tap on the reference that went in the basket. */
 function RefStrip({ item, onClose }: { item: Item; onClose: () => void }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -28,6 +28,12 @@ function RefStrip({ item, onClose }: { item: Item; onClose: () => void }) {
 
   function pick(refId: string) {
     chooseRef(item.id, refId);
+    onClose();
+  }
+
+  /** Another product was taken but not named: the wanted one must not be recorded as bought. */
+  function later() {
+    if (taken) chooseRef(item.id, null);
     onClose();
   }
 
@@ -49,8 +55,8 @@ function RefStrip({ item, onClose }: { item: Item; onClose: () => void }) {
 
   return (
     <div className="ref-strip" ref={box}>
-      <span className="field-label">Référence prise ?</span>
-      <div className="choice-chips" role="group" aria-label="Référence prise">
+      <span className="field-label">Produit pris ?</span>
+      <div className="choice-chips" role="group" aria-label="Produit pris">
         {refs.map((r) => (
           <button key={r.id} type="button" className="choice-chip" onClick={() => pick(r.id)}>
             {r.name}
@@ -62,14 +68,14 @@ function RefStrip({ item, onClose }: { item: Item; onClose: () => void }) {
             Autre
           </button>
         ) : null}
-        <button type="button" className="choice-chip" onClick={onClose}>
+        <button type="button" className="choice-chip" onClick={later}>
           Plus tard
         </button>
       </div>
       {adding ? (
         <div className="actions">
           <input
-            aria-label="Nom de la référence"
+            aria-label="Nom du produit"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {

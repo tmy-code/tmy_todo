@@ -93,6 +93,11 @@ describe('suggestLevels', () => {
     expect(rows('exemple')).toEqual([['Brioche', 'r1'], ['Brioche', null]]);
     expect(rows('seche')).toEqual([['Brioche', 'r3'], ['Brioche', null]]);
   });
+  it('shows the products of the article typed in full, even below another one', () => {
+    const milk = makeItem('Lait', { onList: true, refs: [makeRef('Entier Test', { id: 'l1' })] });
+    const coco = makeItem('Lait de coco', { refs: [makeRef('Coco Test', { id: 'c1' })] });
+    expect(suggestLevels([milk, coco], 'lait').map((s) => s.ref?.id ?? s.item.name)).toEqual(['Lait de coco', 'Lait', 'l1']);
+  });
   it('keeps to the limit', () => {
     expect(suggestLevels(all, 'b', 3)).toHaveLength(3);
   });

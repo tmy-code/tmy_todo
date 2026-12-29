@@ -41,7 +41,7 @@ The app is in French; code uses the English names on the right. Use the French w
 | Catalogue des produits | `household.products`, `rememberProduct` | The household's barcode → product name list, shared by both phones; filled by scans and saved references (ADR 0010). |
 | Code-barres | `barcode` | The digits of a reference's barcode (8, 12, 13 or 14), typed or scanned with « Scanner le code-barres » (Android app only). A scan fills an empty name from the catalogue, else from Open Food Facts (`lookupProductName`). |
 | Produit demandé, « Ce produit : … » | `wantedRefId`, `wantedRef` | The exact reference to buy this time. Without one, « D’habitude : … » only recalls the usual reference (`preferredRef`). Cleared like `urgent`. |
-| Référence prise | `checkedRefId` | The reference taken while the article is ticked. |
+| Produit pris | `checkedRefId` | The reference taken while the article is ticked. |
 | Acheté il y a… | `formatSince` | How long ago an article was last bought (« Jamais acheté » if never). |
 | Foyer | `household` | The two people who share the list. Both members see shared tasks. |
 | Coché, Acheté | `checked` | An article ticked in a shop while shopping. |

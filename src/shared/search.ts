@@ -51,13 +51,16 @@ const USUAL_REFS = 2;
  *  best article shows its usual products, so the other articles keep their place. */
 export function suggestLevels(items: Item[], query: string, limit = 6): Suggestion[] {
   const qWords = words(normalize(query));
-  return suggest(items, query, limit)
-    .flatMap((item, index): Suggestion[] => {
+  const found = suggest(items, query, limit);
+  // The article typed in full, even when it is ranked lower for being on the list already.
+  const best = exactMatch(found, query) ?? found[0];
+  return found
+    .flatMap((item): Suggestion[] => {
       const refs = refsForChoice(item.refs ?? []);
       const nameWords = words(item.nameKey);
       const beyondName = qWords.filter((w) => !nameWords.some((n) => n.startsWith(w)));
       const named = beyondName.length === 0 ? [] : refs.filter((r) => beyondName.every((w) => words(normalize(r.name)).some((n) => n.startsWith(w))));
-      const usual = beyondName.length === 0 && index === 0 ? refs.filter((r) => r.opinion !== 'disliked').slice(0, USUAL_REFS) : [];
+      const usual = beyondName.length === 0 && item === best ? refs.filter((r) => r.opinion !== 'disliked').slice(0, USUAL_REFS) : [];
       const row = (ref: ProductRef | null): Suggestion => ({ item, ref });
       return [...named.map(row), row(null), ...usual.map(row)];
     })
