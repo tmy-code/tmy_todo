@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchScan, newTrip, retentionCutoff, tripScanWrite } from './trips.ts';
+import { matchScan, newTrip, retentionCutoff, targetFor, tripScanWrite } from './trips.ts';
 import { makeItem, makeRef } from './test-helpers.ts';
 import type { Trip } from './types.ts';
 
@@ -47,20 +47,31 @@ describe('matchScan', () => {
     makeItem('Lait', { id: 'b', refs: [makeRef('Lait Entier Été', { id: 'r2' })] }),
   ];
   it('matches by barcode', () => {
-    expect(matchScan(lines, items, undefined, CODE)).toEqual({ kind: 'ref', lineIndex: 0, refId: 'r1' });
+    expect(matchScan(lines, items, undefined, CODE)).toEqual({ kind: 'ref', target: { lineIndex: 0 }, refId: 'r1' });
   });
   it('matches the catalogue name ignoring accents and case', () => {
     const cat = { '4000000000017': { name: 'lait entier ete', at: 1 } };
-    expect(matchScan(lines, items, cat, '4000000000017')).toEqual({ kind: 'ref', lineIndex: 1, refId: 'r2' });
+    expect(matchScan(lines, items, cat, '4000000000017')).toEqual({ kind: 'ref', target: { lineIndex: 1 }, refId: 'r2' });
   });
   it('ignores a line whose article was deleted', () => {
     const only = [makeItem('Lait', { id: 'b' })];
     expect(matchScan(lines, only, undefined, CODE)).toEqual({ kind: 'pick', name: null });
   });
+  it('finds a known product bought without being on the list, after the lines', () => {
+    const other = makeItem('Café', { id: 'c', refs: [makeRef('Moulu', { id: 'r3', barcode: '4000000000024' }), makeRef('Double', { id: 'r4', barcode: CODE })] });
+    expect(matchScan(lines, [other, ...items], undefined, '4000000000024')).toEqual({ kind: 'ref', target: { itemId: 'c' }, refId: 'r3' });
+    expect(matchScan(lines, [other, ...items], undefined, CODE)).toEqual({ kind: 'ref', target: { lineIndex: 0 }, refId: 'r1' });
+  });
   it('asks to pick, with the catalogue name when known', () => {
     expect(matchScan(lines, items, { '4000000000017': { name: 'Autre', at: 1 } }, '4000000000017')).toEqual({ kind: 'pick', name: 'Autre' });
     expect(matchScan(lines, items, undefined, '4000000000017')).toEqual({ kind: 'pick', name: null });
   });
+});
+
+it('targetFor reuses the line of an article already in the trip', () => {
+  const lines = [{ itemId: 'a', name: 'Brioche', refId: null, barcode: '' }];
+  expect(targetFor(lines, 'a')).toEqual({ lineIndex: 0 });
+  expect(targetFor(lines, 'b')).toEqual({ itemId: 'b' });
 });
 
 describe('tripScanWrite', () => {

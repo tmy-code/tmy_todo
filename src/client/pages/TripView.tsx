@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { REF_NAME_MAX } from '../../shared/limits.ts';
 import { catalogueName } from '../../shared/product-catalogue.ts';
 import { barcodeError, normalizeBarcode } from '../../shared/product-refs.ts';
-import { matchScan } from '../../shared/trips.ts';
+import { exactMatch, suggest } from '../../shared/search.ts';
+import { matchScan, targetFor, type ScanTarget } from '../../shared/trips.ts';
 import type { Trip } from '../../shared/types.ts';
 import { Field, Layout, NotFound } from '../components.tsx';
-import { useData } from '../data.ts';
+import { getDataState, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
 import { formatCount, formatDateTime } from '../format.ts';
 import { rememberProduct } from '../household.ts';
@@ -18,9 +19,18 @@ import { applyTripScan, loadTrip } from '../trip-data.ts';
 interface Pending {
   code: string;
   name: string | null;
-  lineIndex: number | null;
+  target: ScanTarget | null;
   looking: boolean;
 }
+
+/** The scanner covers the whole screen: the time to read what was just noted before it opens again. */
+const SCAN_PAUSE_MS = 1200;
+
+const SCAN_ERRORS = {
+  'max-refs': '10 références au plus pour cet article.',
+  'max-lines': '200 articles au plus dans une sortie.',
+  'not-found': 'Cet article n’existe plus.',
+} as const;
 
 /** « Sortie »: one trip, with « Scanner les produits » to note what was bought (ADR 0011). */
 export function TripView({ tripId }: { tripId: string }) {
@@ -29,15 +39,30 @@ export function TripView({ tripId }: { tripId: string }) {
   const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState<Pending | null>(null);
   const [typed, setTyped] = useState('');
+  const [other, setOther] = useState('');
+  const [scanning, setScanning] = useState(false);
   const current = useRef(pending);
   current.current = pending;
+  // One run of scans outlives many renders: it reads the trip here, never from the render that started it.
+  const latest = useRef<Trip | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   useEffect(() => {
-    let alive = true;
+    let wanted = true;
     setTrip(undefined);
-    loadTrip(tripId).then((t) => alive && setTrip(t));
+    loadTrip(tripId).then((t) => {
+      if (!wanted) return;
+      latest.current = t === 'offline' ? null : t;
+      setTrip(t);
+    });
     return () => {
-      alive = false;
+      wanted = false;
     };
   }, [tripId, retry]);
 
@@ -68,101 +93,105 @@ export function TripView({ tripId }: { tripId: string }) {
   const shown: Trip = trip;
   const shopName = shown.shopId === null ? 'Sans magasin' : (shops.find((s) => s.id === shown.shopId)?.name ?? 'Magasin supprimé');
 
-  function apply(lineIndex: number, code: string, choice: { refId: string } | { name: string }) {
-    const result = applyTripScan(shown, lineIndex, code, choice);
+  /** Notes the product; false when it could not. */
+  function apply(target: ScanTarget, code: string, choice: { refId: string } | { name: string }): boolean {
+    const before = latest.current;
+    if (!before) return false;
+    const { items: known } = getDataState();
+    const result = applyTripScan(before, target, code, choice);
     if ('error' in result) {
-      showToast(result.error === 'max-refs' ? '10 références au plus pour cet article.' : 'Cet article n’existe plus.');
-      return;
+      showToast(SCAN_ERRORS[result.error]);
+      return false;
     }
+    latest.current = result.trip;
     setTrip(result.trip);
-    const line = shown.lines[lineIndex]!;
+    const line = result.trip.lines['lineIndex' in target ? target.lineIndex : result.trip.lines.length - 1]!;
     const refName = 'name' in choice
       ? choice.name.trim().slice(0, REF_NAME_MAX)
-      : items.find((i) => i.id === line.itemId)?.refs.find((r) => r.id === choice.refId)?.name ?? '';
-    showToast(`Noté : ${refName} pour ${line.name}`);
+      : known.find((i) => i.id === line.itemId)?.refs.find((r) => r.id === choice.refId)?.name ?? '';
+    showToast(`Noté : ${refName} pour ${line.name}${'lineIndex' in target ? '' : ', ajouté à la sortie'}`);
+    return true;
   }
 
-  async function scan() {
+  /** One product. True when it was noted without a question, so the next one can be scanned. */
+  async function scanOne(): Promise<boolean> {
     try {
       const raw = await scanBarcode();
-      if (raw === null) return;
+      if (raw === null || !alive.current || !latest.current) return false;
       if (barcodeError(raw)) {
         showToast('Ce code n’est pas un code-barres de produit.');
-        return;
+        return false;
       }
       const code = normalizeBarcode(raw);
-      const match = matchScan(shown.lines, items, household?.products, code);
+      const { items: known, household: home } = getDataState();
+      const match = matchScan(latest.current.lines, known, home?.products, code);
       if (match.kind === 'ref') {
-        apply(match.lineIndex, code, { refId: match.refId });
-        return;
+        const target = 'itemId' in match.target ? targetFor(latest.current.lines, match.target.itemId) : match.target;
+        return apply(target, code, { refId: match.refId });
       }
       setTyped('');
-      setPending({ code, name: match.name, lineIndex: null, looking: false });
+      setOther('');
+      setPending({ code, name: match.name, target: null, looking: false });
     } catch (e) {
-      if (e instanceof Error && e.message === 'module-installing') {
-        showToast('Le scanner s’installe. Réessaie dans un instant.');
-        return;
-      }
-      showToast('Le scan n’a pas marché. Tape les chiffres sous le code.');
+      showToast(e instanceof Error && e.message === 'module-installing' ? 'Le scanner s’installe. Réessaie dans un instant.' : 'Le scan n’a pas marché. Réessaie.');
     }
+    return false;
   }
 
-  async function pick(lineIndex: number) {
+  /** Scans one product after another, until the scanner is closed or a product needs an answer. */
+  async function scan(pauseFirst: boolean) {
+    setScanning(true);
+    let pause = pauseFirst;
+    do {
+      if (pause) await new Promise((resolve) => setTimeout(resolve, SCAN_PAUSE_MS));
+      pause = true;
+    } while (alive.current && (await scanOne()));
+    setScanning(false);
+  }
+
+  async function pick(target: ScanTarget) {
     if (!pending) return;
     const { code, name } = pending;
-    if (name) return finish(lineIndex, code, name, false);
-    setPending({ ...pending, lineIndex, looking: true });
+    if (name) return finish(target, code, name, false);
+    setPending({ ...pending, target, looking: true });
     const result = await lookupProductName(code);
-    if (current.current?.code !== code) return;
+    if (!alive.current || current.current?.code !== code) return;
     if (result !== 'unknown' && result !== 'failed') {
       rememberProduct(code, result.name, 'lookup');
-      finish(lineIndex, code, result.name, false);
+      finish(target, code, result.name, false);
       return;
     }
     if (result === 'unknown') showToast('Produit inconnu, tape son nom.');
-    setPending({ code, name: null, lineIndex, looking: false });
+    setPending({ code, name: null, target, looking: false });
   }
 
-  function finish(lineIndex: number, code: string, name: string, typedByUser: boolean) {
-    apply(lineIndex, code, { name });
+  function finish(target: ScanTarget, code: string, name: string, typedByUser: boolean) {
+    const noted = apply(target, code, { name });
     if (typedByUser) rememberProduct(code, name, 'user');
     setPending(null);
+    if (noted) void scan(true);
   }
 
-  const asksName = pending !== null && pending.lineIndex !== null && !pending.looking;
+  const articles = items.filter((i) => i.kind !== 'category');
+  const otherName = other.trim();
+
+  const asksName = pending !== null && pending.target !== null && !pending.looking;
 
   return (
-    <Layout title="Sortie" back="/historique" entry={asksName}>
+    <Layout title="Sortie" back="/historique" entry={pending !== null}>
       <p className="muted">
         {[formatDateTime(shown.date), shopName, household?.memberNames[shown.finishedBy] ?? 'quelqu’un', formatCount(shown.lines.length, 'article', 'articles')].join(' · ')}
       </p>
-      <ul className="list">
-        {shown.lines.map((line) => {
-          const item = items.find((i) => i.id === line.itemId);
-          const refName = (line.refId ? item?.refs.find((r) => r.id === line.refId)?.name : undefined) ?? catalogueName(household?.products, line.barcode);
-          const sub = [refName, line.barcode].filter((x): x is string => Boolean(x));
-          return (
-            <li key={line.itemId}>
-              <div className="item-line">
-                <span className="item-text">
-                  <span className="item-name">{line.name}</span>
-                  {sub.length > 0 ? <span className="item-sub">{sub.join(' · ')}</span> : null}
-                </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-
       {isAndroidApp && !pending ? (
         <div className="actions">
-          <button type="button" className="button button-primary" onClick={() => void scan()}>
+          <button type="button" className="button button-primary" disabled={scanning} onClick={() => void scan(false)}>
             <Icon name="camera" /> Scanner les produits
           </button>
         </div>
       ) : null}
+      {isAndroidApp && !pending ? <p className="muted">Le scanner se rouvre après chaque produit. Ferme-le quand tu as fini.</p> : null}
 
-      {pending && pending.lineIndex === null ? (
+      {pending && pending.target === null ? (
         <section className="field">
           <h2 className="section-title">Quel article ?</h2>
           <p className="muted">{pending.name ?? pending.code}</p>
@@ -172,7 +201,7 @@ export function TripView({ tripId }: { tripId: string }) {
               const reason = !item ? 'Article supprimé' : item.kind === 'category' ? 'Catégorie' : null;
               return (
                 <li key={line.itemId}>
-                  <button type="button" className="button button-block" disabled={reason !== null} onClick={() => void pick(i)}>
+                  <button type="button" className="button button-block" disabled={reason !== null} onClick={() => void pick({ lineIndex: i })}>
                     {line.name}
                     {reason ? <span className="item-sub"> · {reason}</span> : null}
                   </button>
@@ -180,6 +209,27 @@ export function TripView({ tripId }: { tripId: string }) {
               );
             })}
           </ul>
+          <Field label="Autre article" hint="Acheté sans être sur la liste">
+            <input value={other} onChange={(e) => setOther(e.target.value)} autoComplete="off" autoCapitalize="sentences" maxLength={80} />
+          </Field>
+          {otherName !== '' ? (
+            <ul className="suggestions" aria-label="Suggestions">
+              {suggest(articles, otherName).map((item) => (
+                <li key={item.id}>
+                  <button type="button" className="suggestion-main" onClick={() => void pick(targetFor(shown.lines, item.id))}>
+                    <span className="item-name">{item.name}</span>
+                  </button>
+                </li>
+              ))}
+              {!exactMatch(articles, otherName) ? (
+                <li>
+                  <button type="button" className="suggestion-main" onClick={() => void pick({ newName: otherName })}>
+                    <span className="item-name">Ajouter « {otherName} » (nouvel article)</span>
+                  </button>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
           <div className="actions">
             <button type="button" className="button" onClick={() => setPending(null)}>
               Annuler
@@ -194,12 +244,12 @@ export function TripView({ tripId }: { tripId: string }) {
         </p>
       ) : null}
 
-      {asksName && pending.lineIndex !== null ? (
+      {asksName && pending.target !== null ? (
         <form
           className="form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (typed.trim() !== '') finish(pending.lineIndex!, pending.code, typed.trim(), true);
+            if (typed.trim() !== '') finish(pending.target!, pending.code, typed.trim(), true);
           }}
         >
           <Field label="Nom de la référence" hint="Par ex. « Marque Exemple 500 g »">
@@ -215,6 +265,27 @@ export function TripView({ tripId }: { tripId: string }) {
           </div>
         </form>
       ) : null}
+
+      {/* A question takes the list's place: under a long trip it would open off screen. */}
+      {pending ? null : (
+        <ul className="list">
+          {shown.lines.map((line) => {
+            const item = items.find((i) => i.id === line.itemId);
+            const refName = (line.refId ? item?.refs.find((r) => r.id === line.refId)?.name : undefined) ?? catalogueName(household?.products, line.barcode);
+            const sub = [refName, line.barcode].filter((x): x is string => Boolean(x));
+            return (
+              <li key={line.itemId}>
+                <div className="item-line">
+                  <span className="item-text">
+                    <span className="item-name">{line.name}</span>
+                    {sub.length > 0 ? <span className="item-sub">{sub.join(' · ')}</span> : null}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </Layout>
   );
 }
