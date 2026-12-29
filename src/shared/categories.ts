@@ -25,9 +25,9 @@ export function choiceRows(items: Item[], categoryId: string): Item[] {
   });
 }
 
-const DAY = 86_400_000;
+export const DAY = 86_400_000;
 
-function dayStart(ms: number): number {
+export function dayStart(ms: number): number {
   const d = new Date(ms);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }

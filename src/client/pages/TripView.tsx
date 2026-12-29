@@ -13,7 +13,7 @@ import { rememberProduct } from '../household.ts';
 import { Icon } from '../icons.tsx';
 import { isAndroidApp, scanBarcode } from '../native.ts';
 import { lookupProductName } from '../product-lookup.ts';
-import { applyTripScan, loadTrip } from '../trip-data.ts';
+import { applyTripScan, loadTrip, watchTrip } from '../trip-data.ts';
 
 /** What a scan still needs: which article it is for, then (unknown product) the name of the reference. */
 interface Pending {
@@ -61,8 +61,13 @@ export function TripView({ tripId }: { tripId: string }) {
       latest.current = t === 'offline' ? null : t;
       setTrip(t);
     });
+    const stop = watchTrip(tripId, (t) => {
+      latest.current = t;
+      setTrip(t);
+    });
     return () => {
       wanted = false;
+      stop();
     };
   }, [tripId, retry]);
 
@@ -109,7 +114,7 @@ export function TripView({ tripId }: { tripId: string }) {
     const refName = 'name' in choice
       ? choice.name.trim().slice(0, REF_NAME_MAX)
       : known.find((i) => i.id === line.itemId)?.refs.find((r) => r.id === choice.refId)?.name ?? '';
-    showToast(`Noté : ${refName} pour ${line.name}${'lineIndex' in target ? '' : ', ajouté à la sortie'}`);
+    showToast(`Noté : ${refName} pour ${line.name}${'lineIndex' in target ? '' : ', ajouté à la sortie'}${result.offList ? ' et retiré de la liste' : ''}`);
     return true;
   }
 

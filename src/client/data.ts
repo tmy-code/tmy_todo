@@ -330,7 +330,7 @@ export function setChecked(itemId: string, checked: boolean, shopId: string): vo
 }
 
 /** Clears what was ticked (in one shop, or everywhere when `shopId` is null) from the list, in one batch. */
-export function finishShopping(shopId: string | null): { count: number; tripId: string | null; undo: () => void } {
+export function finishShopping(shopId: string | null): { count: number; undo: () => void } {
   const targets = finishTargets(state.items, shopId);
   const now = Date.now();
   type Op = (b: ReturnType<typeof writeBatch>) => void;
@@ -343,7 +343,6 @@ export function finishShopping(shopId: string | null): { count: number; tripId: 
   ]);
   return {
     count: targets.length,
-    tripId: tripRef?.id ?? null,
     undo: () =>
       inBatches([
         ...(tripRef ? [((b) => b.delete(tripRef)) as Op] : []),

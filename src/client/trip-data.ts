@@ -1,8 +1,8 @@
-import { collection, doc, getDoc, getDocFromCache, getDocs, getDocsFromCache, limit, orderBy, query, where, writeBatch, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore';
-import { newItem } from '../shared/list-actions.ts';
+import { collection, doc, getDoc, getDocFromCache, getDocs, getDocsFromCache, limit, onSnapshot, orderBy, query, where, writeBatch, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { newItem, removeFromListPatch } from '../shared/list-actions.ts';
 import { MAX_TRIP_LINES, REF_NAME_MAX } from '../shared/limits.ts';
 import { normalizeBarcode } from '../shared/product-refs.ts';
-import { retentionCutoff, tripScanWrite, type ScanTarget } from '../shared/trips.ts';
+import { retentionCutoff, SCAN_OFFER_MS, scanTakesOffList, tripScanWrite, type ScanTarget } from '../shared/trips.ts';
 import type { Item, ProductRef, Trip } from '../shared/types.ts';
 import { fireWrite, getDataState, itemDocRef, refsPatch, writeContext } from './data.ts';
 import { db } from './firebase.ts';
@@ -47,6 +47,18 @@ export async function loadTrip(id: string): Promise<Trip | null | 'offline'> {
   }
 }
 
+/** Follows one trip while its screen is open: a scan rewrites all its lines, so it must start from those the other phone just noted. */
+export function watchTrip(id: string, onTrip: (trip: Trip) => void): () => void {
+  return onSnapshot(doc(tripsCol(), id), (snap) => snap.exists() && onTrip({ id, ...(snap.data() as Omit<Trip, 'id'>) }), () => undefined);
+}
+
+/** Follows the trips young enough to offer their scan, newest first, only while the home screen is open. An error shows none:
+ *  « Historique » still has them. */
+export function watchRecentTrips(onTrips: (trips: Trip[]) => void): () => void {
+  const q = query(tripsCol(), where('date', '>', Date.now() - SCAN_OFFER_MS), orderBy('date', 'desc'), limit(3));
+  return onSnapshot(q, (snap) => onTrips(snap.docs.map(toTrip)), () => onTrips([]));
+}
+
 let purged = false;
 
 /** Once per session, online only: deletes up to 100 trips older than 365 days in one batch (fired). */
@@ -65,13 +77,13 @@ export function purgeOldTrips(): void {
 }
 
 /** Records a scanned product on a trip: the reference, its purchase (no duplicate) and the line, in one batch. An article that was
- *  not on the list gets a line of its own; the shopping list itself is left alone. */
+ *  not in the trip gets a line of its own, and leaves the list if it was still waiting there (`offList`). */
 export function applyTripScan(
   trip: Trip,
   target: ScanTarget,
   barcode: string,
   choice: { refId: string } | { name: string },
-): { trip: Trip } | { error: 'max-refs' | 'max-lines' | 'not-found' } {
+): { trip: Trip; offList: boolean } | { error: 'max-refs' | 'max-lines' | 'not-found' } {
   const { hid, uid } = writeContext();
   const itemId = 'lineIndex' in target ? trip.lines[target.lineIndex]?.itemId : 'itemId' in target ? target.itemId : undefined;
   const item: Item | undefined =
@@ -103,15 +115,19 @@ export function applyTripScan(
     if (e instanceof Error && e.message === 'max-refs') return { error: 'max-refs' };
     throw e;
   }
-  if (write.refs || write.lines) {
+  const offList = scanTakesOffList(item, trip);
+  if (write.refs || write.lines || offList) {
     const batch = writeBatch(db);
-    const bought = extra ? { lastBoughtAt: Math.max(item.lastBoughtAt ?? 0, trip.date) } : {};
+    const bought = {
+      ...(extra ? { lastBoughtAt: Math.max(item.lastBoughtAt ?? 0, trip.date) } : {}),
+      ...(offList ? removeFromListPatch(Date.now(), uid) : {}),
+    };
     if ('newName' in target) {
       const { id, ...fields } = item;
       batch.set(itemDocRef(id), { ...fields, ...bought, refs: write.refs ?? [] });
-    } else if (write.refs || extra) batch.update(itemDocRef(item.id), refsPatch(write.refs ?? item.refs ?? [], bought));
+    } else if (write.refs || extra || offList) batch.update(itemDocRef(item.id), refsPatch(write.refs ?? item.refs ?? [], bought));
     if (write.lines) batch.update(doc(tripsCol(), trip.id), { lines: write.lines });
     fireWrite(batch.commit());
   }
-  return { trip: { ...trip, lines: write.lines ?? trip.lines } };
+  return { trip: { ...trip, lines: write.lines ?? trip.lines }, offList };
 }

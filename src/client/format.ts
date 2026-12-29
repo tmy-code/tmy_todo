@@ -1,3 +1,4 @@
+import { DAY, dayStart } from '../shared/categories.ts';
 import { addDaysIso, addMinutesLocal } from '../shared/local-date.ts';
 import type { TaskSlot } from '../shared/types.ts';
 
@@ -14,6 +15,11 @@ export function formatCount(n: number, one: string, many: string): string {
 /** "13/12/2026 14:05". */
 export function formatDateTime(ms: number): string {
   return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms));
+}
+
+/** "aujourd’hui", "hier", "avant-hier", "il y a 3 jours". */
+export function formatDaysAgo(ms: number, now: number): string {
+  return new Intl.RelativeTimeFormat('fr-FR', { numeric: 'auto' }).format(-Math.round((dayStart(now) - dayStart(ms)) / DAY), 'day');
 }
 
 const clock = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' });
