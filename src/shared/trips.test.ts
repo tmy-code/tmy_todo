@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchScan, newTrip, retentionCutoff, targetFor, tripScanWrite } from './trips.ts';
+import { matchScan, newTrip, retentionCutoff, scanTakesOffList, targetFor, tripScanWrite } from './trips.ts';
 import { makeItem, makeRef } from './test-helpers.ts';
 import type { Trip } from './types.ts';
 
@@ -34,6 +34,15 @@ describe('newTrip', () => {
 
 it('retentionCutoff is 365 days back', () => {
   expect(retentionCutoff(400 * DAY)).toBe(35 * DAY);
+});
+
+it('scanTakesOffList: only an unticked article that was on the list before the trip', () => {
+  const trip: Trip = { id: 't1', date: 1000, shopId: 's1', finishedBy: 'alice', lines: [] };
+  const listed = makeItem('Café', { onList: true, listAddedAt: 900 });
+  expect(scanTakesOffList(listed, trip)).toBe(true);
+  expect(scanTakesOffList({ ...listed, listAddedAt: 1001 }, trip)).toBe(false);
+  expect(scanTakesOffList({ ...listed, checked: true }, trip)).toBe(false);
+  expect(scanTakesOffList({ ...listed, onList: false }, trip)).toBe(false);
 });
 
 describe('matchScan', () => {

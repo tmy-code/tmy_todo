@@ -20,6 +20,15 @@ export function newTrip(targets: Item[], shopId: string | null, now: number, uid
   return lines.length === 0 ? null : { date: now, shopId, finishedBy: uid, lines };
 }
 
+/** A scanned article was bought: it leaves the list when it was there before the trip and never ticked. Added since, it is for next
+ *  time; ticked, it waits for its own « Terminer les courses ». */
+export function scanTakesOffList(item: Item, trip: Trip): boolean {
+  return item.onList && !item.checked && (item.listAddedAt ?? 0) <= trip.date;
+}
+
+/** How long the home screen offers to scan the products of a trip. */
+export const SCAN_OFFER_MS = 2 * 24 * 3600 * 1000;
+
 /** Trips dated before this are purged. */
 export function retentionCutoff(now: number): number {
   return now - TRIP_RETENTION_DAYS * 24 * 3600 * 1000;

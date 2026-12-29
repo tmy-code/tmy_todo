@@ -1,12 +1,15 @@
+import { useEffect, useState } from 'react';
 import { itemHref } from '../../shared/categories.ts';
 import { homeRows, remainingByShop, shopsWithItems } from '../../shared/shop-view.ts';
-import type { Item, Shop } from '../../shared/types.ts';
+import type { Item, Shop, Trip } from '../../shared/types.ts';
 import { CategoryChip, ForWhomChip, ItemThumb, Layout, PriorityChips, SubLine } from '../components.tsx';
 import { finishShopping, removeFromList, restoreItem, useData } from '../data.ts';
 import { showToast } from '../feedback.ts';
-import { formatCount, pluriel } from '../format.ts';
+import { formatCount, formatDaysAgo, pluriel } from '../format.ts';
 import { Icon } from '../icons.tsx';
+import { isAndroidApp } from '../native.ts';
 import { navigate } from '../router.ts';
+import { watchRecentTrips } from '../trip-data.ts';
 import { QuickAdd } from './QuickAdd.tsx';
 
 /** The visible shops of one kind; hidden shops are left out. */
@@ -36,6 +39,48 @@ function ShopRow({ shops, left }: { shops: Shop[]; left: Record<string, number> 
 function removeWithUndo(item: Item) {
   removeFromList(item.id);
   showToast(`${item.name} retiré de la liste`, { label: 'Annuler', run: () => restoreItem(item) });
+}
+
+const HIDDEN_KEY = 'tmy_todo.scanHidden';
+
+/** Once home, the products of a recent trip are one tap from their scan (ADR 0011). Hidden on this phone only: the other one may
+ *  be the one that scans. The scanner exists in the Android app only. */
+function ScanOffers({ shops }: { shops: Shop[] }) {
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [hidden, setHidden] = useState<string[]>(() => (localStorage.getItem(HIDDEN_KEY) ?? '').split(','));
+  useEffect(() => watchRecentTrips(setTrips), []);
+  const shown = trips.filter((t) => !hidden.includes(t.id));
+  if (shown.length === 0) return null;
+
+  function hide(id: string) {
+    // At most three trips are offered at a time: older ids are no longer needed.
+    const next = [id, ...hidden].slice(0, 10);
+    localStorage.setItem(HIDDEN_KEY, next.join(','));
+    setHidden(next);
+  }
+
+  return (
+    <ul className="list" aria-label="Produits à scanner">
+      {shown.map((t) => {
+        const where = t.shopId === null ? 'Sans magasin' : (shops.find((s) => s.id === t.shopId)?.name ?? 'Magasin supprimé');
+        const title = `${where}, ${formatDaysAgo(t.date, Date.now())}`;
+        return (
+          <li key={t.id}>
+            <div className="item-line">
+              <Icon name="camera" />
+              <a className="item-text" href={`#/historique/${t.id}`}>
+                <span className="item-name">Scanner les produits</span>
+                <span className="item-sub">{title}</span>
+              </a>
+              <button type="button" className="icon-button icon-button-small" aria-label={`Masquer le scan : ${title}`} onClick={() => hide(t.id)}>
+                <Icon name="close" />
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 /** The home screen: pick the shop you are in, see the whole list, add an article in two taps. */
@@ -70,6 +115,8 @@ export function Home() {
           <ShopRow shops={picker} left={left} />
         </>
       ) : null}
+
+      {isAndroidApp ? <ScanOffers shops={shops} /> : null}
 
       <div className="heading-row heading-row-section">
         <h2 className="section-title">Liste ({onList.length})</h2>
